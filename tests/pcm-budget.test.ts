@@ -7,6 +7,7 @@ import {
   audioDecimationStep,
   effectiveSampleRate,
   pcmBytes,
+  planPcmDecoding,
 } from '../lib/editor/pcm-budget';
 
 const RATE = 48000;
@@ -44,4 +45,33 @@ test('la reducción es potencia de dos y la frecuencia resultante es coherente',
     assert.equal(Math.log2(paso) % 1, 0, `potencia de dos: ${paso}`);
     assert.equal(effectiveSampleRate(RATE, paso), RATE / paso);
   }
+});
+
+test('plan: un archivo corto entra intacto, en estéreo', () => {
+  const plan = planPcmDecoding(60, RATE, 2, PCM_PER_FILE_BUDGET);
+  assert.deepEqual(plan, { step: 1, channels: 2, bytes: pcmBytes(60, RATE, 2) });
+});
+
+test('plan: un archivo largo reduce la frecuencia antes que los canales', () => {
+  const plan = planPcmDecoding(3600, RATE, 2, PCM_PER_FILE_BUDGET);
+  assert.ok(plan, 'una hora tiene que caber');
+  assert.equal(plan!.channels, 2, 'mientras quepa en estéreo no se pierde el estéreo');
+  assert.ok(plan!.step > 1 && plan!.step <= PCM_MAX_DECIMATION);
+  assert.ok(plan!.bytes <= PCM_PER_FILE_BUDGET);
+  assert.equal(plan!.bytes, pcmBytes(3600, RATE, 2, plan!.step));
+});
+
+test('plan: si en estéreo no cabe ni con la reducción máxima, se mezcla a mono', () => {
+  // El presupuesto es justo lo que ocupa una hora en mono a 1/16: en estéreo ocupa el doble.
+  const presupuesto = pcmBytes(3600, RATE, 1, PCM_MAX_DECIMATION);
+  const plan = planPcmDecoding(3600, RATE, 2, presupuesto);
+  assert.ok(plan, 'en mono sí cabe');
+  assert.equal(plan!.channels, 1);
+  assert.equal(plan!.step, PCM_MAX_DECIMATION);
+  assert.ok(plan!.bytes <= presupuesto);
+});
+
+test('plan: sin sitio ni para mono a la frecuencia mínima no hay plan que ofrecer', () => {
+  assert.equal(planPcmDecoding(3600, RATE, 2, 1024), null);
+  assert.equal(planPcmDecoding(1, RATE, 2, -1), null);
 });

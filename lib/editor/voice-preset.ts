@@ -5,7 +5,7 @@ export const VOICE_DRAG='application/sinaloa-audio-preset';
 export const GRAPHIC_BANDS=[31,44,63,88,125,180,250,355,500,710,1000,1400,2000,2800,4000,5600,8000,11300,16000,22000];
 export const GRAPHIC_GAINS=[0,5.7,9.2,8.9,9.1,5,0,0,0,0,0,1.1,1.8,3.3,6.5,8.9,10.8,8.1,7.2,-1.4];
 export const NORMALIZE_DB=-3.04;
-function fft(re:Float64Array,im:Float64Array,inverse=false){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
+export function fft(re:Float64Array,im:Float64Array,inverse=false){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
  for(let len=2;len<=n;len<<=1){const a=(inverse?2:-2)*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let ur=1,ui=0;for(let j=0;j<len/2;j++){const k=i+j,l=k+len/2,tr=re[l]*ur-im[l]*ui,ti=re[l]*ui+im[l]*ur;re[l]=re[k]-tr;im[l]=im[k]-ti;re[k]+=tr;im[k]+=ti;const next=ur*wr-ui*wi;ui=ur*wi+ui*wr;ur=next;}}}if(inverse)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n;}}
 function response(f:number){if(f<=31)return 1;let i=1;while(i<20&&GRAPHIC_BANDS[i]<f)i++;if(i===20)return 10**(GRAPHIC_GAINS[19]/20);const t=Math.log(f/GRAPHIC_BANDS[i-1])/Math.log(GRAPHIC_BANDS[i]/GRAPHIC_BANDS[i-1]);return 10**((GRAPHIC_GAINS[i-1]+t*(GRAPHIC_GAINS[i]-GRAPHIC_GAINS[i-1]))/20);}
 function graphic(channels:Float32Array[],rate:number,progress:(p:number)=>void){const n=4096,taps=1001,delay=500,step=n-taps+1;const kr=new Float64Array(n),ki=new Float64Array(n);

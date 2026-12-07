@@ -32,3 +32,26 @@ export function audioDecimationStep(
 export function effectiveSampleRate(sampleRate: number, step: number): number {
   return sampleRate / Math.max(1, step);
 }
+
+/** Cómo decodificar un archivo para que quepa en un presupuesto: factor de reducción, canales y bytes resultantes. */
+export type PcmPlan = { step: number; channels: number; bytes: number };
+
+/**
+ * Plan de decodificación para un presupuesto concreto. Se reduce primero la frecuencia (potencias de 2, hasta 1/16) y,
+ * si aun así no cabe, se mezcla a mono, que ocupa la mitad. Devuelve `null` solo cuando el archivo no cabe ni en mono a
+ * la frecuencia mínima: entonces no hay calidad que ofrecer y quien llama debe explicarlo.
+ */
+export function planPcmDecoding(
+  durationSeconds: number,
+  sampleRate: number,
+  sourceChannels: number,
+  budgetBytes: number,
+): PcmPlan | null {
+  const channels = Math.max(1, Math.min(2, Math.floor(sourceChannels) || 1));
+  for (const attempt of channels === 2 ? [2, 1] : [1]) {
+    const step = audioDecimationStep(durationSeconds, sampleRate, attempt, budgetBytes);
+    const bytes = pcmBytes(durationSeconds, sampleRate, attempt, step);
+    if (bytes <= budgetBytes) return { step, channels: attempt, bytes };
+  }
+  return null;
+}

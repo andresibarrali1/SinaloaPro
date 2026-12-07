@@ -1,3 +1,4 @@
+import {PreviewTempo} from './preview-tempo';
 import { AudioBus, Project, Track, envelope, envelopeValue, seconds, silencedIds, sourceTime, ticks } from './project';
 import { MediaLibrary } from './media';
 import { InsertChain, createInsertChain, processInserts } from './audio-effects';
@@ -124,17 +125,49 @@ export function mix(p:Project,library:MediaLibrary,start:number,count:number,rat
  return master;
 }
 export class PlaybackAudio {
+ rate=1;private tempo:PreviewTempo|null=null;private tempoStart=0;
  ctx:AudioContext|null=null;nodes=new Set<AudioBufferSourceNode>();origin=0;position=0;scheduled=0;analyser:AnalyserNode|null=null;meter=new LoudnessMeter(48000,2);
  async start(position:number){this.stop();this.ctx ||= new AudioContext();await this.ctx.resume();if(!this.analyser||this.analyser.context!==this.ctx)this.analyser=this.ctx.createAnalyser();this.analyser.fftSize=256;this.analyser.connect(this.ctx.destination);this.origin=this.ctx.currentTime+.08;this.position=position;this.scheduled=position;this.meter=new LoudnessMeter(this.ctx.sampleRate,2);}
  // Relocate an already running clock synchronously: no resume promises can race.
  seek(position:number){
   for(const node of this.nodes){try{node.stop();}catch{}node.disconnect();}
-  this.nodes.clear();this.position=position;this.scheduled=position;
+  this.tempo=null;this.nodes.clear();this.position=position;this.scheduled=position;
   this.origin=(this.ctx?.currentTime??0)+.015;
   this.meter=new LoudnessMeter(this.ctx?.sampleRate??48000,2);
  }
- clock(){return this.position+Math.max(0,(this.ctx?.currentTime||0)-this.origin);}
- schedule(p:Project,library:MediaLibrary,end:number){if(!this.ctx||!this.analyser)return;this.scheduled=Math.max(this.scheduled,this.clock());const until=Math.min(end,this.clock()+.65);while(this.scheduled<until){const duration=Math.min(.25,end-this.scheduled);if(duration<=0)break;const count=Math.ceil(duration*p.sampleRate),data=mix(p,library,this.scheduled,count);this.meter.push(data);const b=this.ctx.createBuffer(2,count,p.sampleRate);for(let c=0;c<2;c++)b.copyToChannel(data[c] as Float32Array<ArrayBuffer>,c);const node=this.ctx.createBufferSource();node.buffer=b;node.connect(this.analyser);node.onended=()=>{node.disconnect();this.nodes.delete(node);};node.start(this.origin+this.scheduled-this.position);this.nodes.add(node);this.scheduled+=count/p.sampleRate;}}
+ setRate(rate:number){
+  if(![1,1.5,1.75,2].includes(rate))return;
+  if(rate===this.rate)return;
+  const position=this.clock();this.rate=rate;
+  if(this.ctx)this.seek(position);
+ }
+ clock(){return this.position+Math.max(0,(this.ctx?.currentTime||0)-this.origin)*this.rate;}
+ schedule(p:Project,library:MediaLibrary,end:number){
+  if(!this.ctx||!this.analyser)return;
+  const clock=this.clock();
+  if(this.scheduled<clock){this.scheduled=clock;this.tempo=null;}
+  if(this.rate!==1&&!this.tempo){this.tempoStart=this.scheduled;this.tempo=new PreviewTempo(p.sampleRate,this.rate,()=>[]);}
+  if(this.tempo)this.tempo.read=(position,count)=>{
+   const start=this.tempoStart+position/p.sampleRate;
+   const available=Math.max(0,Math.min(count,Math.ceil((end-start)*p.sampleRate)));
+   if(!available)return [new Float32Array(count),new Float32Array(count)];
+   const data=mix(p,library,start,available);
+   return data.map(channel=>{const padded=new Float32Array(count);padded.set(channel);return padded;});
+  };
+  const until=Math.min(end,clock+.65*this.rate);
+  while(this.scheduled<until){
+   const count=Math.floor(Math.min(.25,end-this.scheduled)*p.sampleRate/this.rate);
+   if(count<=0){this.scheduled=end;break;}
+   const data=this.tempo?this.tempo.take(count):mix(p,library,this.scheduled,count);
+   this.meter.push(data);
+   const b=this.ctx.createBuffer(2,count,p.sampleRate);for(let c=0;c<2;c++)b.copyToChannel(data[c] as Float32Array<ArrayBuffer>,c);
+   const node=this.ctx.createBufferSource();node.buffer=b;node.connect(this.analyser);
+   node.onended=()=>{node.disconnect();this.nodes.delete(node);};
+   node.start(this.origin+(this.scheduled-this.position)/this.rate);this.nodes.add(node);
+   this.scheduled+=count*this.rate/p.sampleRate;
+  }
+ }
+
  level(){if(!this.analyser)return 0;const values=new Float32Array(this.analyser.fftSize);this.analyser.getFloatTimeDomainData(values);return Math.max(...values.map(Math.abs));}
  // Lectura de los medidores: pico, pico real, RMS y sonoridad de lo que se ha reproducido desde el arranque.
  reading():MeterReading{return this.meter.reading();}
@@ -148,6 +181,6 @@ export class PlaybackAudio {
   }
   return meter.reading().loudnessLufs;
  }
- stop(){for(const n of this.nodes){try{n.stop();}catch{}n.disconnect();}this.nodes.clear();this.analyser?.disconnect();}
+ stop(){this.tempo=null;for(const n of this.nodes){try{n.stop();}catch{}n.disconnect();}this.nodes.clear();this.analyser?.disconnect();}
  dispose(){this.stop();void this.ctx?.close();this.ctx=null;this.analyser=null;}
 }

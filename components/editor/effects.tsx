@@ -1,5 +1,5 @@
 'use client';
-import {TrackingModal} from './tracking-modal';
+import {EventTrackingModal} from './event-tracking';
 import {trackingNative} from '@/lib/editor/tracking-native';
 import {sourceTime,seconds} from '@/lib/editor/project';
 import {useState,useRef,useEffect} from 'react';
@@ -35,7 +35,7 @@ export function EffectsWindow({ scope='event', event, onChange, onClose,onPause,
   const [trackingId,setTrackingId]=useState<string|null>(null);
   const asked=useRef(new Set<string>());
   const runtime=library?.items.get(event.mediaId??'');
-  const canTrack=scope==='event'&&event.kind==='video'&&!!runtime&&!!trackingNative();
+  const canTrack=scope==='event'&&(!!event.adjustmentLayer||(event.kind==='video'&&!!runtime))&&!!trackingNative();
   useEffect(()=>{const pending=effects.find(f=>f.kind==='tracking'&&!f.trackingData&&!asked.current.has(f.id));if(pending&&canTrack){asked.current.add(pending.id);onPause?.();setTrackingId(pending.id);}},[effects,canTrack,onPause]);
   const [view,setView]=useState(effects.length?'adjust':'catalog');
   const [query,setQuery]=useState('');
@@ -145,7 +145,7 @@ export function EffectsWindow({ scope='event', event, onChange, onClose,onPause,
         </section>
       ))}
       </div></div></div>
-      {trackingId&&runtime&&project&&<TrackingModal file={runtime.file} sourceSeconds={sourceTime(event,Math.max(0,Math.min(event.duration-1,time-event.start)),seconds(project.media.find(m=>m.id===event.mediaId)?.duration??0),project.fps)} onDone={trackingData=>{update(trackingId,{trackingData});setTrackingId(null);}} onCancel={()=>{if(!effects.find(f=>f.id===trackingId)?.trackingData)remove(trackingId);setTrackingId(null);}}/>}
+      {trackingId&&library&&project&&<EventTrackingModal project={project} event={event} library={library} time={time} onDone={trackingData=>{update(trackingId,{trackingData});setTrackingId(null);}} onCancel={()=>{if(!effects.find(f=>f.id===trackingId)?.trackingData)remove(trackingId);setTrackingId(null);}}/>}
       <div className="dialog-actions fx-actions">
         <button onClick={() => onChange({ effects: [] })} disabled={!effects.length}>Quitar todos</button>
         <span>Los cambios se aplican al proyecto.</span><button className="fx-done" onClick={onClose}>Listo</button>

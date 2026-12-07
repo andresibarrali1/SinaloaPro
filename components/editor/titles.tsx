@@ -1,4 +1,5 @@
 'use client';
+import {TextStylePanel} from './text-style-panel';
 import {PresetPreview} from './preset-preview';
 // Ventana de Títulos y texto, con los parámetros del plugin «Títulos & Texto de VEGAS» de VEGAS Pro 15:
 // texto, fuente, tamaño, negrita y cursiva, color, alineación, punto de anclaje (9), interlineado,
@@ -43,7 +44,7 @@ export function TitlesWindow({ project, library, event, onChange, onClose, onApp
   // A stable instant inside this event, independent of the timeline playhead.
   // Avoid the first/last instant where entrance/exit fades can hide the title.
   const previewTime=event.start+Math.floor(Math.max(0,event.duration-1)/2);
-  const dependency = `${event.text}|${event.font}|${event.fontSize}|${event.color}|${event.align}|${event.anchor}|${event.animation}|${event.bold}|${event.italic}|${event.lineSpacing}|${event.tracking}|${event.wrap}|${event.outlineWidth}|${event.outlineColor}|${event.highlightColor}|${event.uppercase}|${event.hollow}|${event.highlightBox}|${event.highlightBoxColor}|${event.highlightTextColor}|${JSON.stringify(event.gradient)}|${JSON.stringify(style.shadow)}|${JSON.stringify(style.background)}|${event.transform.x},${event.transform.y},${event.transform.scale}`;
+  const dependency = `${event.captionWords}|${JSON.stringify(event.wordTimings)}|${event.text}|${event.font}|${event.fontSize}|${event.color}|${event.align}|${event.anchor}|${event.animation}|${event.bold}|${event.italic}|${event.lineSpacing}|${event.tracking}|${event.wrap}|${event.outlineWidth}|${event.outlineColor}|${event.highlightColor}|${event.uppercase}|${event.hollow}|${event.highlightBox}|${event.highlightBoxColor}|${event.highlightTextColor}|${JSON.stringify(event.gradient)}|${JSON.stringify(style.shadow)}|${JSON.stringify(style.background)}|${event.transform.x},${event.transform.y},${event.transform.scale}`;
   useEffect(() => {
     let cancelled = false;
     const paint = async () => {
@@ -135,56 +136,7 @@ export function TitlesWindow({ project, library, event, onChange, onClose, onApp
           <p><small>{describeTextPosition(event)}</small></p>
         </section>
         </>}
-        {section==='style'&&<>
-        <h3>Personaliza el acabado</h3>
-        <div className="form-grid">
-          <Field label="Interlineado" value={style.lineSpacing} min={.5} max={4} step={.05} onChange={v => onChange({ lineSpacing: v })} />
-          <Field label="Espaciado entre letras (px)" value={style.tracking} min={-50} max={200} step={1} onChange={v => onChange({ tracking: v })} />
-          <Field label="Ancho del texto (0–1)" value={style.wrap} min={.1} max={1} step={.05} onChange={v => onChange({ wrap: v })} />
-        </div>
-        <section>
-          <h4>Contorno</h4>
-          <div className="form-grid">
-            <Field label="Grosor" value={style.outlineWidth} min={0} max={60} step={1} onChange={v => onChange({ outlineWidth: v })} />
-            <label className="field">Color<input type="color" value={safe(style.outlineColor, '#000000')} aria-label="Color del contorno" onChange={e => onChange({ outlineColor: e.target.value })} /></label>
-          </div>
-        </section>
-        <section>
-          <h4>Sombra</h4>
-          <div className="form-grid">
-            <label className="field">Activar<Choice label="Activar sombra" value={style.shadow.enabled ? 'si' : 'no'} items={[['no', 'No'], ['si', 'Sí']]} onChange={v => patchShadow({ enabled: v === 'si' })} /></label>
-            <label className="field">Color<input type="color" value={safe(style.shadow.color, '#000000')} aria-label="Color de la sombra" onChange={e => patchShadow({ color: e.target.value })} /></label>
-            <Field label="Desplazamiento X" value={style.shadow.offsetX} min={-400} max={400} step={1} onChange={v => patchShadow({ offsetX: v })} />
-            <Field label="Desplazamiento Y" value={style.shadow.offsetY} min={-400} max={400} step={1} onChange={v => patchShadow({ offsetY: v })} />
-            <Field label="Difuminado" value={style.shadow.blur} min={0} max={200} step={1} onChange={v => patchShadow({ blur: v })} />
-          </div>
-        </section>
-        <section>
-          <h4>Fondo</h4>
-          <div className="form-grid">
-            <label className="field">Color<input type="color" value={safe(style.background.color, '#000000')} aria-label="Color del fondo" onChange={e => patchBackground({ color: e.target.value })} /></label>
-            <Field label="Opacidad" value={style.background.opacity} min={0} max={1} step={.05} onChange={v => patchBackground({ opacity: v })} />
-            <Field label="Margen" value={style.background.padding} min={0} max={400} step={1} onChange={v => patchBackground({ padding: v })} />
-          </div>
-        </section>
-        <section>
-          <h4>Acabados premium</h4>
-          <div className="form-grid">
-            <label className="field">Mayúsculas<Choice label="Mayúsculas" value={style.uppercase ? 'si' : 'no'} items={[['no', 'No'], ['si', 'Sí']]} onChange={v => onChange({ uppercase: v === 'si' })} /></label>
-            <label className="field">Solo contorno<Choice label="Solo contorno" value={style.hollow ? 'si' : 'no'} items={[['no', 'No'], ['si', 'Sí']]} onChange={v => onChange({ hollow: v === 'si' })} /></label>
-            <label className="field">Relleno degradado<Choice label="Relleno degradado" value={style.gradient.enabled ? 'si' : 'no'} items={[['no', 'No'], ['si', 'Sí']]} onChange={v => patchGradient({ enabled: v === 'si' })} /></label>
-            <label className="field">Degradado desde<input type="color" value={safe(style.gradient.from, '#ffffff')} aria-label="Color inicial del degradado" onChange={e => patchGradient({ from: e.target.value })} /></label>
-            <label className="field">Degradado hasta<input type="color" value={safe(style.gradient.to, '#ffffff')} aria-label="Color final del degradado" onChange={e => patchGradient({ to: e.target.value })} /></label>
-            <Field label="Ángulo del degradado" value={style.gradient.angle} min={-360} max={360} step={1} onChange={v => patchGradient({ angle: v })} />
-            <Field label="Radio de la caja" value={style.background.radius ?? 0} min={0} max={200} step={1} onChange={v => patchBackground({ radius: v })} />
-            <label className="field">Caja por línea<Choice label="Caja por línea" value={style.background.fit ?? 'block'} items={[['block', 'Bloque'], ['line', 'Línea']]} onChange={v => patchBackground({ fit: v as 'block' | 'line' })} /></label>
-            <label className="field">Caja en la palabra activa<Choice label="Caja en la palabra activa" value={style.highlightBox ? 'si' : 'no'} items={[['no', 'No'], ['si', 'Sí']]} onChange={v => onChange({ highlightBox: v === 'si' })} /></label>
-            <label className="field">Color de la caja<input type="color" value={safe(style.highlightBoxColor, '#0a0a0a')} aria-label="Color de la caja de palabra" onChange={e => onChange({ highlightBoxColor: e.target.value })} /></label>
-            <label className="field">Color de acento<input type="color" value={safe(style.highlightTextColor, '#3dff8a')} aria-label="Color de acento de la palabra" onChange={e => onChange({ highlightTextColor: e.target.value })} /></label>
-          </div>
-          <p><small>Mayúsculas y degradado se aplican antes de medir, así el ajuste de línea es el real. La caja de palabra crece con el karaoke; el radio suaviza las esquinas del fondo.</small></p>
-        </section>
-        </>}
+        {section==='style'&&<TextStylePanel event={event} onChange={onChange}/>}
         {section==='animation'&&<>
           <h3>Dale movimiento</h3><p className="titles-hint">Elige una animación. Pasa el ratón sobre una muestra para verla.</p>
           <div className="titles-animation-grid">{ANIMATIONS.map(item=><button key={item.value} aria-pressed={style.animation===item.value} onClick={()=>onChange({animation:item.value})}><PresetPreview kind="text-animation" id={item.value}/><span>{item.label}</span></button>)}</div>
@@ -215,13 +167,13 @@ export function TitlesWindow({ project, library, event, onChange, onClose, onApp
               </div>
             ))}
           </div>
-          <p><small>{describeTextPreset(event)}</small></p>
+          <p><small>{describeTextPreset(event)}</small></p>{event.animation==='viral-pop'&&<p>Palabra activa en amarillo. {event.wordTimings?.length?'Usa las marcas de tiempo guardadas; si cambias las palabras, el reparto pasa a ser aproximado.':'Tiempos aproximados: genera subtítulos desde la voz para guardar marcas por palabra.'} Para frases completas, elige 4 palabras por subtítulo al transcribir.</p>}
         </section>
 </>}
         </div>
       </div>
       <div className="dialog-actions titles-actions">
-        <button onClick={() => onChange({ bold: false, italic: false, lineSpacing: undefined, tracking: undefined, wrap: undefined, outlineWidth: undefined, outlineColor: undefined, shadow: undefined, background: undefined, anchor: undefined, animation: undefined, gradient: undefined, uppercase: undefined, hollow: undefined, highlightBox: undefined, highlightBoxColor: undefined, highlightTextColor: undefined })}>Restablecer estilo</button>
+        <button onClick={() => onChange({ captionWords:undefined, bold: false, italic: false, lineSpacing: undefined, tracking: undefined, wrap: undefined, outlineWidth: undefined, outlineColor: undefined, shadow: undefined, background: undefined, anchor: undefined, animation: undefined, gradient: undefined, uppercase: undefined, hollow: undefined, highlightBox: undefined, highlightBoxColor: undefined, highlightTextColor: undefined })}>Restablecer estilo</button>
         <span className="titles-save-note">Cambios aplicados al proyecto</span><button className="titles-done" onClick={onClose}>Listo</button>
       </div>
     </div>

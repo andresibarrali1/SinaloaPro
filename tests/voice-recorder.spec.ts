@@ -1,0 +1,45 @@
+import {test,expect} from '@playwright/test';
+test('records, cleans, persists and exports voice; microphone stops after recording',async({page})=>{
+ await page.addInitScript(()=>{const original=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);(window as any).micTracks=[];navigator.mediaDevices.getUserMedia=async options=>{const stream=await original(options);(window as any).micTracks.push(...stream.getTracks());return stream;};});
+ await page.goto('/?bienvenida=no');await page.getByRole('button',{name:'Grabar voz',exact:true}).click();
+ const dialog=page.getByRole('dialog').filter({hasText:'Estudio de voz'});await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'Grabar voz',exact:true}).click();await expect(dialog.getByRole('button',{name:'Detener grabación'})).toBeVisible();
+ await expect(dialog.getByLabel('Duración de la grabación')).not.toHaveText('00:00');await dialog.getByRole('button',{name:'Detener grabación'}).click();
+ await expect(dialog.locator('audio')).toBeVisible();expect(await page.evaluate(()=>(window as any).micTracks.every((t:MediaStreamTrack)=>t.readyState==='ended'))).toBe(true);
+ await dialog.getByText('Claridad de voz',{exact:true}).click();await page.waitForTimeout(400);await expect(dialog.locator('.voice-listen [role=status]')).toHaveCount(0,{timeout:60000});await expect(dialog.getByRole('button',{name:'Añadir a la línea del tiempo'})).toBeEnabled();
+ await page.screenshot({path:'sinaloa-tauri/evidence/voice-recorder.png'});
+ await dialog.getByRole('button',{name:'Añadir a la línea del tiempo'}).click();await expect(dialog).not.toBeVisible();await expect(page.locator('.timeline-event')).toHaveCount(1);
+ const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('corte15-autosave-v1')||'{}'));
+ await expect.poll(async()=>(await state()).media?.length).toBe(1);const saved=await state();expect(saved.events[0].kind).toBe('audio');expect(saved.tracks.at(-1).name).toBe('Voz grabada');expect(saved.media[0].preserveAudioRate).toBe(true);
+ const output=await page.evaluate(async()=>{const load=(url:string):Promise<any>=>import(/* @vite-ignore */url);const {readFile}=await load('/lib/editor/storage.ts'),{MediaLibrary}=await load('/lib/editor/media.ts'),{renderProject}=await load('/lib/editor/export.ts');const p=JSON.parse(localStorage.getItem('corte15-autosave-v1')!);const lib=new MediaLibrary();for(const m of p.media){const f=await readFile(m.id);if(!f)throw new Error('Recording not persisted');await lib.import(f,m.id,true);}const rendered=await renderProject(p,lib,{width:p.width,height:p.height,fps:p.fps,format:'wav',quality:'high',scope:'full',start:0,end:0,includeVideo:false,includeAudio:true,bitrateMbps:null},new AbortController().signal,()=>{});const audio=await new OfflineAudioContext(2,1,48000).decodeAudioData(await rendered.blob.arrayBuffer());let peak=0;for(const sample of audio.getChannelData(0))peak=Math.max(peak,Math.abs(sample));lib.dispose();return {duration:audio.duration,peak};});expect(output.duration).toBeGreaterThan(.5);expect(output.peak).toBeGreaterThan(.001);expect(output.peak).toBeLessThanOrEqual(1);
+ await page.reload();await expect(page.locator('.timeline-event')).toHaveCount(1);
+});
+test('permission failure is recoverable and closing discards only with confirmation', async({page})=>{
+ await page.goto('/?bienvenida=no');await page.getByRole('button',{name:'Grabar voz',exact:true}).click();const dialog=page.getByRole('dialog').filter({hasText:'Estudio de voz'});
+ await page.evaluate(()=>{const original=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=async options=>{navigator.mediaDevices.getUserMedia=original;throw new DOMException('Denied','NotAllowedError');};});
+ await dialog.getByRole('button',{name:'Grabar voz',exact:true}).click();await expect(dialog.getByRole('alert')).toContainText('permiso');
+ await dialog.getByRole('button',{name:'Grabar voz',exact:true}).click();await expect(dialog.getByRole('button',{name:'Detener grabación'})).toBeVisible();
+ await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();await expect(dialog.getByText('¿Descartar esta grabación y cerrar?')).toBeVisible();await dialog.getByRole('button',{name:'Descartar grabación'}).click();await expect(dialog).not.toBeVisible();await expect(page.locator('.timeline-event')).toHaveCount(0);
+});
+test('pausar la grabación de voz no cuenta el tiempo en pausa',async({page})=>{
+ await page.goto('/?bienvenida=no');await page.getByRole('button',{name:'Grabar voz',exact:true}).click();
+ const dialog=page.getByRole('dialog').filter({hasText:'Estudio de voz'});
+ await dialog.getByRole('button',{name:'Grabar voz',exact:true}).click();await expect(dialog.getByRole('button',{name:'Detener grabación'})).toBeVisible();
+ await page.waitForTimeout(700);
+ await dialog.getByRole('button',{name:'Pausar'}).click();
+ const reloj=dialog.getByLabel('Duración de la grabación');const congelado=await reloj.innerText();
+ await expect(dialog.locator('.voice-meter-card small')).toContainText('En pausa');
+ await page.waitForTimeout(1200);
+ await expect(reloj,'el reloj no avanza en pausa').toHaveText(congelado);
+ await dialog.getByRole('button',{name:'Reanudar'}).click();
+ await page.waitForTimeout(700);
+ await dialog.getByRole('button',{name:'Detener grabación'}).click();
+ await expect(dialog.locator('audio')).toBeVisible({timeout:120000});
+ await dialog.getByRole('button',{name:'Añadir a la línea del tiempo'}).click();
+ await expect(dialog).not.toBeVisible({timeout:60000});
+ await page.waitForTimeout(1000);
+ const duracion=await page.evaluate(()=>{const p=JSON.parse(localStorage.getItem('corte15-autosave-v1')||'{}');const m=p.media?.at(-1);return m?m.duration/705600000:null;});
+ expect(duracion).not.toBeNull();
+ expect(duracion!,'la toma dura lo grabado, no la pausa').toBeLessThan(2.2);
+ expect(duracion!,'y no se queda corta').toBeGreaterThan(0.7);
+});

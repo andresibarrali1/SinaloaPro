@@ -1,3 +1,4 @@
+import {viralPopScale} from './viral-captions';
 // Títulos y texto: la composición tipográfica, en funciones puras y comprobables.
 //
 // Los parámetros son los del plugin «Títulos & Texto de VEGAS» de VEGAS Pro 15, leídos de su archivo de
@@ -37,6 +38,7 @@ export const ANIMATIONS: { value: TextAnimation; label: string }[] = [
   { value: 'swing', label: 'Balanceo continuo' },
 
   { value: 'fade', label: 'Fundido de entrada' },
+  { value:'viral-pop',label:'Pop viral · palabra activa (0,2 s)' },
   { value: 'pop', label: 'Aparición con rebote (pop)' },
   { value: 'zoom-in', label: 'Zoom de entrada' },
   { value: 'slide-up', label: 'Entrada desde abajo' },
@@ -48,13 +50,14 @@ export const ANIMATIONS: { value: TextAnimation; label: string }[] = [
   { value: 'scroll-left', label: 'Desplazamiento hacia la izquierda' },
   { value: 'typewriter', label: 'Máquina de escribir' },
 ];
-export const FONTS = ['Arial', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Times New Roman', 'Courier New', 'Impact', 'Segoe UI', 'Comic Sans MS'];
+export const FONTS = ['Montserrat ExtraBold', 'Poppins ExtraBold', 'Arial', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Times New Roman', 'Courier New', 'Impact', 'Segoe UI', 'Comic Sans MS'];
 
 // La fuente se compone con el tamaño ya escalado a la resolución de render, como hacía el pintado anterior.
 export function buildFont(font: string, size: number, bold = false, italic = false) {
+  if(['Montserrat ExtraBold','Poppins ExtraBold'].includes(font))return `800 ${Math.max(1,size)}px "${font}"`;
   return `${italic ? 'italic ' : ''}${bold ? '700 ' : ''}${Math.max(1, size)}px ${font || 'Arial'}`;
 }
-export function wrapLines(text: string, maxWidth: number, measure: (line: string) => number): string[] {
+export function wrapLines(text: string, maxWidth: number, measure: (line: string) => number, maxWords = Infinity): string[] {
   const lines: string[] = [];
   for (const paragraph of String(text ?? '').split('\n')) {
     if (!paragraph) { lines.push(''); continue; }
@@ -62,7 +65,7 @@ export function wrapLines(text: string, maxWidth: number, measure: (line: string
     let current = '';
     for (const word of paragraph.split(/\s+/)) {
       const candidate = current ? `${current} ${word}` : word;
-      if (current && measure(candidate) > maxWidth) { lines.push(current); current = word; }
+      if (current && (measure(candidate) > maxWidth || current.split(/\s+/).length >= maxWords)) { lines.push(current); current = word; }
       else current = candidate;
     }
     lines.push(current);
@@ -71,7 +74,7 @@ export function wrapLines(text: string, maxWidth: number, measure: (line: string
 }
 
 export type TextPlanInput = {
-  text: string; font: string; fontSize: number; align: Align;
+  text: string; font: string; fontSize: number; align: Align; maxWords?:number;
   bold?: boolean; italic?: boolean; lineSpacing?: number; wrap?: number; anchor?: TextAnchor;
   x: number; y: number;                 // desplazamiento del evento, en fracciones del fotograma
   project: Frame; frame: Frame;         // el tamaño de letra se escala del proyecto a la resolución de render
@@ -83,12 +86,13 @@ export type TextPlan = {
   blockLeft: number; blockTop: number; blockWidth: number; blockHeight: number;
 };
 export function planText(input: TextPlanInput): TextPlan {
-  const size = Math.max(1, input.fontSize * input.frame.height / Math.max(1, input.project.height));
-  const font = buildFont(input.font, size, input.bold, input.italic);
+  let size = Math.max(1, input.fontSize * input.frame.height / Math.max(1, input.project.height));
+  let font = buildFont(input.font, size, input.bold, input.italic);
   const spacing = Number.isFinite(input.lineSpacing as number) ? Math.max(.5, Math.min(4, input.lineSpacing as number)) : DEFAULT_LINE_SPACING;
   const maxWidth = input.frame.width * Math.max(.1, Math.min(1, input.wrap ?? DEFAULT_WRAP));
   const measure = (line: string) => input.measure(line, font);
-  const lines = wrapLines(input.text, maxWidth, measure);
+  if(input.maxWords){const widest=Math.max(1,...input.text.split(/\s+/).map(measure));if(widest>maxWidth){size*=maxWidth/widest;font=buildFont(input.font,size,input.bold,input.italic);}}
+  const lines = wrapLines(input.text, maxWidth, measure, input.maxWords);
   const lineHeight = size * spacing;
   const blockWidth = lines.reduce((widest, line) => Math.max(widest, measure(line)), 0);
   const blockHeight = lineHeight * lines.length;
@@ -139,6 +143,7 @@ export function animationState(animation: TextAnimation | undefined, local: numb
     case 'float': return {...STILL, dy: -Math.sin(progress*Math.PI*4)*frame.height*.025};
     case 'swing': return {...STILL, rotation: Math.sin(progress*Math.PI*6)*7};
     case 'fade': return { ...STILL, opacity: Math.min(1, progress * 4) };
+    case 'viral-pop': return {...STILL,scale:viralPopScale(local)};
     case 'pop': return { ...STILL, opacity: Math.min(1, entry * 3), scale: Math.max(.05, easeOutBack(entry)) };
     case 'zoom-in': return { ...STILL, opacity: Math.min(1, entry * 3), scale: .2 + .8 * (1 - Math.pow(1 - entry, 3)) };
     case 'slide-up': return { ...STILL, opacity: Math.min(1, entry * 3), dy: (1 - entry) * frame.height * .25 };

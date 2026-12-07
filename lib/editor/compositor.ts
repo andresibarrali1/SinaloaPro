@@ -1,3 +1,6 @@
+import {activeCaptionWord,captionColor} from './viral-captions';
+import {ensureTextFont} from './text-fonts';
+import {adjustmentTrackingSeconds,adjustmentInputFraming} from './adjustment-tracking';
 import {drawTracking,trackingCamera} from './tracking';
 import {descendants,trackPose,videoTracks} from './track-controls';
 import { transitionJunctions } from './transition-drop';
@@ -25,7 +28,7 @@ export const compositeOperation = (mode?: CompositeMode): GlobalCompositeOperati
 
 // La exportación y la vista previa piden el lienzo de trabajo de la misma forma; en las pruebas unitarias ese
 // lienzo lo fabrica @napi-rs/canvas, así que la fábrica se puede inyectar.
-export type ComposeOptions = { transparent?: boolean; adjustmentSource?: HTMLCanvasElement; createCanvas?: CanvasFactory; notes?: string[]; cancelled?: () => boolean };
+export type ComposeOptions = { transparent?: boolean; adjustmentSource?: HTMLCanvasElement; adjustmentFraming?: Pick<Event,'maintainAspect'|'stretchFill'>; createCanvas?: CanvasFactory; notes?: string[]; cancelled?: () => boolean };
 const browserCanvas: CanvasFactory | null = typeof document === 'undefined' ? null : (width, height) => {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -159,7 +162,7 @@ function withAlpha(color:string,alpha:number){
  return match?`rgba(${parseInt(match[1],16)},${parseInt(match[2],16)},${parseInt(match[3],16)},${Math.max(0,Math.min(1,alpha))})`:color;
 }
 const easeGrow=(fraction:number)=>1-Math.pow(1-Math.max(0,Math.min(1,fraction)),3);
-function drawText(ctx:CanvasRenderingContext2D,event:Event,plan:TextPlan,state:AnimationState,scale:number){
+function drawText(ctx:CanvasRenderingContext2D,event:Event,plan:TextPlan,state:AnimationState & {activeWord?:number;activeMix?:number},scale:number){
  const style=styleOf(event);
  const outline=style.outlineWidth*scale;
  const padding=style.background.padding*scale;
@@ -194,7 +197,7 @@ function drawText(ctx:CanvasRenderingContext2D,event:Event,plan:TextPlan,state:A
  const fill=style.gradient.enabled?textGradient(ctx,plan,style.gradient):event.color;
  const totalWords=plan.lines.reduce((total,line)=>total+line.split(/\s+/).filter(Boolean).length,0);
  const highlighted=state.highlight>=0?Math.floor(totalWords*Math.max(0,Math.min(1,state.highlight))):-1;
- const words=state.highlight>=0?layoutWords(plan.lines,(value)=>ctx.measureText(value).width,plan.align,plan.x,ctx.measureText(' ').width):[];
+ const words=state.highlight>=0||state.activeWord!==undefined?layoutWords(plan.lines,(value)=>ctx.measureText(value).width,plan.align,plan.x,ctx.measureText(' ').width):[];
  let word0=0;
  plan.lines.forEach((line,index)=>{
   const y=plan.top+plan.lineHeight*(index+.5);
@@ -221,7 +224,7 @@ function drawText(ctx:CanvasRenderingContext2D,event:Event,plan:TextPlan,state:A
     traceRoundedRect(ctx,word.left-plan.size*.17,y-boxHeight/2,boxWidth,boxHeight,Math.min(boxHeight*.32,plan.size*.3));
     ctx.fillStyle=withAlpha(style.highlightBoxColor,.92);ctx.fill();ctx.restore();
    }
-   const color=style.highlightBox&&fraction>0?style.highlightTextColor:style.highlightBox?fill:wordIndex<highlighted?style.highlightColor:fill;
+   const color=state.activeWord!==undefined?(wordIndex===state.activeWord?captionColor(event.color,style.highlightColor,state.activeMix??1):fill):style.highlightBox&&fraction>0?style.highlightTextColor:style.highlightBox?fill:wordIndex<highlighted?style.highlightColor:fill;
    if(color!==paintedFill){ctx.fillStyle=color;paintedFill=color;}
    applyShadow(ctx,event,scale);
    ctx.textAlign='left';
@@ -242,7 +245,7 @@ function textPlanFor(ctx:CanvasRenderingContext2D,event:Event,project:Project,at
  return planText({
   text:revealText(textCase(event.text,style.uppercase),state.chars),
   font:event.font,fontSize:event.fontSize,align:event.align,bold:style.bold,italic:style.italic,
-  lineSpacing:style.lineSpacing,wrap:style.wrap,anchor:event.anchor,
+  lineSpacing:style.lineSpacing,wrap:style.wrap,anchor:event.anchor,maxWords:event.animation==='viral-pop'?(event.captionWords??4):undefined,
   x:state.dx/w,y:state.dy/h,
   project:{width:project.width,height:project.height},frame:{width:w,height:h},measure,
  });
@@ -261,32 +264,32 @@ function reduceFlickerBlend(layer:HTMLCanvasElement,createCanvas:(w:number,h:num
  if(!ctx)return;
  ctx.clearRect(0,0,w,h);ctx.globalAlpha=1;ctx.drawImage(copy,0,0);
 }
-const trackingLayers=new WeakMap<RuntimeMedia,HTMLCanvasElement>();
+const trackingLayers=new WeakMap<object,HTMLCanvasElement>();
 // Dibuja el contenido del evento en coordenadas del fotograma: la posición, la escala y el giro los pone la
 // matriz del contexto (y, cuando hay efectos, la capa se dibuja después dentro de esa misma matriz).
 async function drawContent(ctx:CanvasRenderingContext2D,event:Event,project:Project,library:MediaLibrary,w:number,h:number,time:number,mask:CropMask,at:Transform,adjustmentSource?:HTMLCanvasElement,makeCanvas?:CanvasFactory){
- if(adjustmentSource){drawMedia(ctx,adjustmentSource,{width:w,height:h},{width:w,height:h},mask,false);return;}
  const scale=h/Math.max(1,project.height);
- if(event.kind==='text'){
+ if(!adjustmentSource&&event.kind==='text'){
+  await ensureTextFont(event.font);
   const spaced=ctx as SpacedContext;
   if('letterSpacing' in spaced)spaced.letterSpacing=`${styleOf(event).tracking*scale}px`;
-  const state=animationState(styleOf(event).animation,time-event.start,event.duration,{width:w,height:h});
+  const state={...animationState(styleOf(event).animation,time-event.start,event.duration,{width:w,height:h}),...(event.animation==='viral-pop'?activeCaptionWord(event,time-event.start):{})};
   drawText(ctx,event,textPlanFor(ctx,event,project,at,state,w,h),state,scale);
   if('letterSpacing' in spaced)spaced.letterSpacing='0px';
   return;
  }
- if(event.kind==='color'){paintGenerator(ctx,event,project,w,h,mask);return;}
+ if(!adjustmentSource&&event.kind==='color'){paintGenerator(ctx,event,project,w,h,mask);return;}
  const runtime=library.items.get(event.mediaId||'');
- if(!runtime){drawMissing(ctx,event.name,w,h);return;}
- const image=runtime.image || (await runtime.canvas?.getCanvas(Math.max(runtime.firstVideo,sourceTime(event,time-event.start,mediaSeconds(project,event),project.fps))))?.canvas;
+ if(!runtime&&!adjustmentSource){drawMissing(ctx,event.name,w,h);return;}
+ const image=adjustmentSource || runtime?.image || (await runtime?.canvas?.getCanvas(Math.max(runtime?.firstVideo??0,sourceTime(event,time-event.start,mediaSeconds(project,event),project.fps))))?.canvas;
  let content=image;
  if(image&&makeCanvas&&event.effects?.some(f=>f.kind==='tracking'&&f.enabled&&f.trackingData)){
-  const sourceSeconds=sourceTime(event,time-event.start,mediaSeconds(project,event),project.fps);
+  const sourceSeconds=adjustmentSource?adjustmentTrackingSeconds(event,time-event.start):sourceTime(event,time-event.start,mediaSeconds(project,event),project.fps);
   const cameraEffect=event.effects.find(f=>f.kind==='tracking'&&f.enabled&&f.trackingMode==='camera');
   const camera=cameraEffect?trackingCamera(cameraEffect,sourceSeconds,project.width/project.height):null;
   const ow=camera?Math.max(2,Math.round(Math.min(image.width,project.width))):image.width;
   const oh=camera?Math.max(2,Math.round(ow*project.height/project.width)):image.height;
-  let overlay=trackingLayers.get(runtime);if(!overlay){overlay=makeCanvas(ow,oh);trackingLayers.set(runtime,overlay);}
+  let overlay=trackingLayers.get(adjustmentSource??runtime!);if(!overlay){overlay=makeCanvas(ow,oh);trackingLayers.set(adjustmentSource??runtime!,overlay);}
   if(overlay.width!==ow||overlay.height!==oh){overlay.width=ow;overlay.height=oh;}
   const oc=overlay.getContext('2d');if(oc){
    oc.clearRect(0,0,ow,oh);
@@ -358,13 +361,23 @@ export async function compose(canvas:HTMLCanvasElement,p:Project,library:MediaLi
   const events=byTrack.get(track.id);if(!events)continue;
   if(events.length>1)events.sort((a,b)=>Number(Boolean(b.adjustmentLayer))-Number(Boolean(a.adjustmentLayer))||a.start-b.start);
   ctx.globalCompositeOperation=compositeOperation(track.composite); // modo de fusión de la pista
-  for(const e of events){if(options.cancelled?.())return;
+  for(const storedEvent of events){if(options.cancelled?.())return;
+   const e=!storedEvent.adjustmentLayer&&options.adjustmentFraming
+    ? {...storedEvent,...options.adjustmentFraming}:storedEvent;
    if(e.adjustmentLayer){
     if(e.muted)continue;
     if(!createCanvas)throw new Error('La capa de efectos necesita un lienzo de composición.');
     const strength=Math.max(0,Math.min(1,pose(e,time).opacity*track.transform.opacity*envelope(e,time)*(e.videoOpacity??1)));
     if(strength===0)continue;
-    const source=createCanvas(w,h);source.getContext('2d')!.drawImage(canvas,0,0);
+    const source=createCanvas(w,h);
+    // Aspect fitting belongs to the original media, before letterboxing. Stretching
+    // the already flattened project-size canvas cannot change those black bars.
+    const framing=options.adjustmentFraming??adjustmentInputFraming(e,time);
+    if(framing){
+     const lower=visible.slice(visible.findIndex(t=>t.id===track.id)+1);
+     const ids=new Set(lower.map(t=>t.id));
+     await compose(source,{...p,tracks:lower.map(t=>({...t,solo:false})),events:p.events.filter(event=>ids.has(event.trackId))},library,time,{...options,adjustmentSource:undefined,adjustmentFraming:framing});
+    }else source.getContext('2d')!.drawImage(canvas,0,0);
     const adjusted=createCanvas(w,h);
     const layerEvent={...e,effects:[...(e.effects??[]),...trackEffects],adjustmentLayer:false,videoOpacity:1,fadeIn:0,fadeOut:0,gainCurve:undefined,transition:undefined,transitionOut:undefined,
      transform:{...e.transform,opacity:1},keys:e.keys.map(key=>({...key,opacity:1}))};
@@ -378,9 +391,13 @@ const eventTime=heldTimes.get(e.id)??time;const local=eventTime-e.start; // A cr
    // puesta, el material se escala hasta cubrir el fotograma del proyecto (sin deformar) y el recorte sigue
    // mandando. Es el mismo encaje que la acción «Encajar el contenido al fotograma».
    const mediaRecord=p.media.find(item=>item.id===e.mediaId);
-   const at=e.maintainAspect!==false&&e.stretchFill&&mediaRecord&&mediaRecord.width>0&&mediaRecord.height>0
+   const framedPose=e.maintainAspect!==false&&e.stretchFill&&mediaRecord&&mediaRecord.width>0&&mediaRecord.height>0
     ? fillFrame({project:{width:p.width,height:p.height},media:{width:mediaRecord.width,height:mediaRecord.height},pose:pose(e,eventTime)})
     : pose(e,eventTime);
+   // Event properties and Pan/Crop previously had independent aspect switches.
+   // An explicit event setting also controls the camera rectangle, including keys.
+   const at=framedPose.cropFrame&&e.maintainAspect!==undefined
+    ? {...framedPose,cropFrame:{...framedPose.cropFrame,aspect:e.maintainAspect}}:framedPose;
    // La transición de un evento puede ser su **entrada** (ocupa su `fadeIn`) o su **salida** (ocupa su
    // `fadeOut`). La de salida se dibuja con el progreso espejado, así el mismo catálogo de transiciones sirve
    // para los dos bordes del clip y el corte se ve igual entrando por un lado que por el otro.

@@ -11,7 +11,7 @@ export const PresetPreview=memo(function PresetPreview({kind,id}:{kind:PreviewKi
   const canvas=ref.current;if(!canvas)return;
   const button=canvas.closest('button');
   const project=presetPreviewProject(kind,id),library=new MediaLibrary();
-  const buffer=document.createElement('canvas');buffer.width=160;buffer.height=90;
+  const buffer=document.createElement('canvas');buffer.width=canvas.width;buffer.height=canvas.height;
   let visible=false,hover=false,focused=false,dead=false,busy=false,pending=false;
   let timer:ReturnType<typeof setTimeout>|undefined;let origin=0;
   const animated=()=> (hover||focused)&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -34,5 +34,5 @@ export const PresetPreview=memo(function PresetPreview({kind,id}:{kind:PreviewKi
   button?.addEventListener('pointerenter',enter);button?.addEventListener('pointerleave',leave);button?.addEventListener('focus',focus);button?.addEventListener('blur',blur);document.addEventListener('visibilitychange',visibility);
   return()=>{dead=true;clearTimeout(timer);observer.disconnect();button?.removeEventListener('pointerenter',enter);button?.removeEventListener('pointerleave',leave);button?.removeEventListener('focus',focus);button?.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',visibility);library.dispose();};
  },[kind,id]);
- return <canvas ref={ref} width={160} height={90} className="preset-preview" aria-hidden="true"/>;
+ return <canvas ref={ref} width={id.startsWith('viral-')?90:160} height={id.startsWith('viral-')?160:90} data-vertical={id.startsWith('viral-')} className="preset-preview" aria-hidden="true"/>;
 });

@@ -92,7 +92,7 @@ export type TransportToolbarProps = {
   ignoreGrouping: boolean;
   quantize: boolean;
   hasLoopRegion: boolean;
-  // El manual pide preparar las pistas para grabar; aquí la grabación todavía no existe y el botón se explica solo.
+  // Mensaje de bloqueo mientras se importa o renderiza.
   recordNote: string | null;
   // Herramienta normal con su menú (la flecha de al lado, como en Vegas): se abre con el mismo patrón que la barra.
   toolMenuOpen: boolean;
@@ -169,7 +169,7 @@ export function TransportToolbar({
   return (
     <div className="vegas-toolbar" role="toolbar" aria-label="Barra de transporte y edición">
       <div className="toolbar-group" aria-label="Reproducción y grabación">
-        {boton('Grabar', '', onRecord, <Mic />, { deshabilitado: Boolean(recordNote), nota: `En Vegas es Ctrl+R; ${recordNote}` })}
+        {boton('Grabar', '', onRecord, <Mic />, { deshabilitado: Boolean(recordNote), nota: recordNote??'Grabar narración con el micrófono y filtros de voz' })}
         {boton('Reproducir en bucle', shortcutLabel('loop'), onToggleLoop, <Repeat2 />, { activo: loop })}
         {boton('Reproducir desde el inicio', shortcutLabel('playAll'), onPlayFromStart, <IconoPlayDesdeInicio />, { deshabilitado: !canPlay })}
         {boton('Reproducir', shortcutLabel('transport'), onPlay, <Play size={15} fill="currentColor" />, { deshabilitado: !canPlay, activo: playing })}

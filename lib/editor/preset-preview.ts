@@ -13,7 +13,7 @@ export function presetPreviewProject(kind:PreviewKind,id:string){
  }else if(kind==='transition'){
   const incoming=newEvent(track,'color',ticks(1),ticks(3));incoming.color='#ed9850';incoming.generator={...generator('gradient','#ed9850'),color2:'#8c3065',angle:40};incoming.transition=id as TransitionKind;incoming.fadeIn=ticks(1.5);p.events.push(incoming);
  }else if(kind==='text'||kind==='text-animation'){
-  let text=newEvent(p.tracks[0].id,'text',0,ticks(3));text.text='Tu texto';if(kind==='text')text=applyTextPreset(text,id);else text.animation=id as Event['animation'];text.fontSize=Math.min(text.fontSize,78);p.events.push(text);
+  let text=newEvent(p.tracks[0].id,'text',0,ticks(3));text.text='Tu texto';if(kind==='text')text=applyTextPreset(text,id);else text.animation=id as Event['animation'];if(id.startsWith('viral-')){p.width=1080;p.height=1920;text.text='La forma MÁS FÁCIL\nde usar DEEPSEEK\nen tu MÓVIL';}else text.fontSize=Math.min(text.fontSize,78);p.events.push(text);
  }else if(kind==='effect'){
   background.generator={...generator('bars','#18749b'),size:40};background.effects=[defaultEffect(id as VideoEffectKind,'preview-effect')];
  }else if(kind==='look'){

@@ -10,6 +10,12 @@ export const SUBTITLE_TRACK = 'Subtítulos';
 // Estilos que se pueden elegir al generar subtítulos. «classic» es el de siempre; el resto son plantillas
 // premium pensadas para leerse abajo y sobre imagen en movimiento.
 export const SUBTITLE_PRESETS = [
+  ['viral-impacto','Viral · Impacto amarillo'],
+  ['viral-enfoque','Viral · Enfoque (3 palabras)'],
+  ['viral-gancho','Viral · Gancho (2 palabras)'],
+  ['viral-ia','Viral · IA y productividad'],
+  ['viral-fuerza','Viral · Fuerza editorial'],
+  ['viral-limpio','Viral · Contraste limpio'],
   ['classic', 'Clásico con contorno'],
   ['premium-grow-verde', 'Caja que crece (verde)'],
   ['premium-pastilla-cristal', 'Pastilla de cristal'],
@@ -27,7 +33,7 @@ export function subtitleTrack(project: Project, trackId?: string) {
   if (!track) { track = newTrack('video', SUBTITLE_TRACK); project.tracks.unshift(track); }
   return track;
 }
-export function subtitleEvents(project: Project, cues: SubtitleCue[], trackId?: string, presetId: SubtitlePresetId = 'classic'): Event[] {
+export function subtitleEvents(project: Project, cues: SubtitleCue[], trackId?: string, presetId: SubtitlePresetId = 'classic', words:SubtitleCue[]=[]): Event[] {
   const track = subtitleTrack(project, trackId);
   const preset = presetId !== 'classic' && SUBTITLE_PRESETS.some(([id]) => id === presetId) ? presetId : 'classic';
   return cues
@@ -48,14 +54,16 @@ export function subtitleEvents(project: Project, cues: SubtitleCue[], trackId?: 
       }
       event.name = `Subtítulo ${index + 1}`;
       event.text = cue.text.trim();
+      const timed=words.filter(word=>word.start>=cue.start-.001&&word.start<cue.end);
+      if(timed.length)event.wordTimings=timed.map(word=>({text:word.text,start:ticks(Math.max(0,word.start-cue.start)),end:ticks(Math.max(0,word.end-cue.start))}));
       // Las plantillas de subtítulo ya están ancladas abajo; el clásico necesita el desplazamiento de siempre.
-      event.transform = { ...event.transform, y: preset === 'classic' ? SUBTITLE_STYLE.offsetY : 0 };
+      event.transform = { ...event.transform, y: preset === 'classic' ? SUBTITLE_STYLE.offsetY : event.transform.y };
       return event;
     });
 }
 // Añade las frases al proyecto (creando la pista si hace falta) y devuelve los ids creados.
-export function addSubtitles(project: Project, cues: SubtitleCue[], trackId?: string, presetId: SubtitlePresetId = 'classic'): string[] {
-  const events = subtitleEvents(project, cues, trackId, presetId);
+export function addSubtitles(project: Project, cues: SubtitleCue[], trackId?: string, presetId: SubtitlePresetId = 'classic', words:SubtitleCue[]=[]): string[] {
+  const events = subtitleEvents(project, cues, trackId, presetId, words);
   project.events.push(...events);
   return events.map(event => event.id);
 }

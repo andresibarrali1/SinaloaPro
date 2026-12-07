@@ -29,9 +29,17 @@ async function soltarArchivo(page: Page, selector: string) {
 }
 
 async function arrancar(page: Page, sufijo = '?bienvenida=no') {
+  // El almacenamiento se borra antes de que arranque la aplicación. Borrarlo después obliga a recargar, y al cerrar
+  // esa página el editor reescribe su copia automática: la siguiente carga restaura el proyecto y, por diseño, no
+  // muestra la bienvenida, así que la prueba dependía de que la app aún no estuviera lista.
+  await page.addInitScript(() => {
+    try {
+      localStorage.clear();
+    } catch {
+      /* sin almacenamiento no hay nada que borrar */
+    }
+  });
   await page.goto(`/${sufijo}`);
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
   await expect(page.locator('.vegas-toolbar')).toBeVisible({ timeout: 20000 });
 }
 

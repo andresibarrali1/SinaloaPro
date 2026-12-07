@@ -1,7 +1,8 @@
+import {windowSessionKey} from './window-session';
 import { Project, parseProject } from './project';
-const KEY='corte15-autosave-v1';
+const KEY=windowSessionKey('corte15-autosave-v1');
 // La marca controla el aviso de cambios pendientes; la copia automática se restaura también si está guardada.
-const KEY_PENDIENTE='corte15-pendiente-v1';
+const KEY_PENDIENTE=windowSessionKey('corte15-pendiente-v1');
 let pendienteEnSesion:boolean|undefined;
 export function saveLocal(p:Project){localStorage.setItem(KEY,JSON.stringify(p));}
 export function recover():Project|null{const raw=localStorage.getItem(KEY);return raw?parseProject(raw):null;}

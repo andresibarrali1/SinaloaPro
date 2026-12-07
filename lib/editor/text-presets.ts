@@ -19,16 +19,30 @@ export type TextPreset = {
 // Valores con los que se completa cada plantilla. Así todas fijan todos los campos del estilo y cambiar de
 // plantilla no deja restos de la anterior (por ejemplo, el contorno de una o el resalte del karaoke).
 const PRESET_DEFAULTS: Partial<Event> = {
-  font: 'Arial', fontSize: 72, color: '#ffffff', bold: false, italic: false,
+  align:'center', font: 'Arial', fontSize: 72, color: '#ffffff', bold: false, italic: false,
   anchor: 'middle-center', animation: 'fade', outlineWidth: 0, outlineColor: '#000000',
   shadow: { enabled: false, color: '#000000', offsetX: 0, offsetY: 3, blur: 6 },
   background: { color: '#000000', opacity: 0, padding: 18, radius: 0, fit: 'block' },
   tracking: 0, wrap: .9, lineSpacing: DEFAULT_LINE_SPACING, highlightColor: DEFAULT_HIGHLIGHT,
   uppercase: false, hollow: false, gradient: { enabled: false, from: '#ffffff', to: '#ffffff', angle: 0 },
+  captionWords: undefined,
   highlightBox: false, highlightBoxColor: '#0a0a0a', highlightTextColor: '#3dff8a',
 };
 
+// Comparten sincronización y colores de lectura, pero no la composición visual.
+const VIRAL_BASE:Partial<Event>={font:'Montserrat ExtraBold',fontSize:110,captionWords:4,outlineWidth:10,lineSpacing:1.12,bold:true,color:'#ffffff',highlightColor:'#ffd600',outlineColor:'#000000',anchor:'middle-center',align:'center',animation:'viral-pop',wrap:.72,tracking:0,shadow:{enabled:true,color:'#000000',offsetX:0,offsetY:5,blur:10}};
+const viral=(id:string,name:string,note:string,patch:Partial<Event>):TextPreset=>({id,name,group:'Viral vertical · 1080×1920',note:note+' Pop de 0,2 s y palabra activa amarilla; centrado al 42 % de altura.',patch:{...VIRAL_BASE,...patch}});
+export const VIRAL_TEXT_PRESETS:TextPreset[]=[
+ viral('viral-impacto','Impacto amarillo','Letras grandes flotantes con contorno negro, sin cajas para dejar ver el vídeo.',{}),
+ viral('viral-enfoque','Cápsulas de enfoque','Cada línea en una cápsula oscura redondeada; tres palabras y aire entre líneas.',{font:'Poppins ExtraBold',fontSize:100,captionWords:3,outlineWidth:8,lineSpacing:1.65,wrap:.68,background:{color:'#111827',opacity:.94,padding:22,radius:48,fit:'line'},shadow:{enabled:true,color:'#000000',offsetX:0,offsetY:8,blur:18}}),
+ viral('viral-gancho','Gancho cómic','Dos palabras enormes en mayúsculas e inclinadas, con una sombra dura de cómic.',{fontSize:132,captionWords:2,outlineWidth:12,lineSpacing:1.1,uppercase:true,italic:true,wrap:.76,shadow:{enabled:true,color:'#000000',offsetX:12,offsetY:14,blur:0}}),
+ viral('viral-ia','Panel tecnológico','Tarjeta azul noche con esquinas suaves y halo cian; una composición compacta para explicar ideas.',{font:'Poppins ExtraBold',fontSize:96,captionWords:4,outlineWidth:8,lineSpacing:1.22,tracking:1.5,wrap:.68,background:{color:'#071c32',opacity:.96,padding:36,radius:20,fit:'block'},shadow:{enabled:true,color:'#25c9ee',offsetX:0,offsetY:0,blur:18}}),
+ viral('viral-fuerza','Bandas editoriales','Mayúsculas sobre bandas negras rectas, línea por línea, como un titular de revista.',{fontSize:112,captionWords:3,outlineWidth:8,lineSpacing:1.55,uppercase:true,tracking:2,wrap:.74,background:{color:'#000000',opacity:.96,padding:18,radius:0,fit:'line'},shadow:{enabled:false,color:'#000000',offsetX:0,offsetY:0,blur:0}}),
+ viral('viral-limpio','Etiquetas violeta','Píldoras violetas por línea, letras redondas y sombra suave; un look social colorido.',{font:'Poppins ExtraBold',fontSize:104,captionWords:3,outlineWidth:8,lineSpacing:1.65,wrap:.7,background:{color:'#6027ce',opacity:.96,padding:24,radius:32,fit:'line'},shadow:{enabled:true,color:'#231044',offsetX:0,offsetY:8,blur:16}}),
+];
+
 const RAW_PRESETS: TextPreset[] = [
+ ...VIRAL_TEXT_PRESETS,
  {id:'motion-slide-left',name:'Entrada desde la izquierda',group:'Nuevas animaciones',note:'Entrada desde la izquierda para títulos y subtítulos; conserva el texto y sus tiempos.',patch:{font:'Arial',fontSize:88,bold:true,color:'#ffffff',outlineWidth:5,animation:'slide-left'}},
  {id:'motion-slide-right',name:'Entrada desde la derecha',group:'Nuevas animaciones',note:'Entrada desde la derecha para títulos y subtítulos; conserva el texto y sus tiempos.',patch:{font:'Arial',fontSize:88,bold:true,color:'#fff38c',outlineWidth:5,animation:'slide-right'}},
  {id:'motion-spin-in',name:'Giro de entrada',group:'Nuevas animaciones',note:'Giro de entrada para títulos y subtítulos; conserva el texto y sus tiempos.',patch:{font:'Arial',fontSize:88,bold:true,color:'#ffb0ed',outlineWidth:5,animation:'spin-in'}},
@@ -197,7 +211,7 @@ const RAW_PRESETS: TextPreset[] = [
 ];
 
 // Campos que una plantilla puede cambiar. Se usan para aplicar la plantilla y para reconocer cuál está puesta.
-export const PRESET_KEYS: (keyof Event)[] = ['font', 'fontSize', 'color', 'bold', 'italic', 'anchor', 'animation', 'outlineWidth', 'outlineColor', 'shadow', 'background', 'tracking', 'wrap', 'lineSpacing', 'highlightColor', 'uppercase', 'hollow', 'gradient', 'highlightBox', 'highlightBoxColor', 'highlightTextColor'];
+export const PRESET_KEYS: (keyof Event)[] = ['captionWords', 'align', 'font', 'fontSize', 'color', 'bold', 'italic', 'anchor', 'animation', 'outlineWidth', 'outlineColor', 'shadow', 'background', 'tracking', 'wrap', 'lineSpacing', 'highlightColor', 'uppercase', 'hollow', 'gradient', 'highlightBox', 'highlightBoxColor', 'highlightTextColor'];
 
 // Cada plantilla sale con todos los campos del estilo puestos: los suyos y, en lo que no diga nada, el valor
 // neutro de arriba.
@@ -215,6 +229,7 @@ export function applyTextPreset(event: Event, id: string): Event {
   for (const key of PRESET_KEYS) {
     if (key in preset.patch) (next as Record<string, unknown>)[key as string] = (preset.patch as Record<string, unknown>)[key as string];
   }
+  if(preset.patch.animation==='viral-pop'){next.transform={...event.transform,x:0,y:-.08};next.keys=event.keys.map(key=>({...key,x:0,y:-.08}));}
   return next;
 }
 

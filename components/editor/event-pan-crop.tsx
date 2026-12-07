@@ -255,9 +255,9 @@ export function EventPanCrop(p: PanCropWindowProps) {
   const atPose = activeEvent
     ? eventPose(activeEvent, p.eventStart + local)
     : p.pose;
-  const initial = atPose.cropFrame
-    ? fromStored(atPose.cropFrame)
-    : fromStored(defaultCropFrame());
+  const storedFrame = atPose.cropFrame ?? defaultCropFrame();
+  const initial = fromStored(p.maintainAspect === undefined
+    ? storedFrame : {...storedFrame, aspect:p.maintainAspect});
   const [draft, setDraft] = useState<CropFrame | null>(null),
     c = draft ?? initial;
   const current = keyAt(p.keys, local),
@@ -1062,9 +1062,11 @@ export function EventPanCrop(p: PanCropWindowProps) {
                   <select
                     aria-label="Mantener relación de aspecto"
                     value={String(c.aspect)}
-                    onChange={(e) =>
-                      patch({ aspect: e.target.value === "true" })
-                    }
+                    onChange={(e) => {
+                      const aspect=e.target.value === "true";
+                      patch({ aspect });
+                      p.onMaintainAspect?.(aspect);
+                    }}
                   >
                     <option value="true">Sí</option>
                     <option value="false">No</option>

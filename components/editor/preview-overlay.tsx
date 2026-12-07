@@ -15,7 +15,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Crop, Maximize2 } from 'lucide-react';
 import type { CropMask, Event, Project, Track, Transform } from '@/lib/editor/project';
-import { HANDLES, HandleId, applyMatrix, boxCorners, contentBox, dragHandle, dragScale, handlePoint, maskOf, poseMatrix, toLocalDelta } from '@/lib/editor/pancrop';
+import { HANDLES, HandleId, applyMatrix, boxCorners, constrainAxis, contentBox, dragHandle, dragScale, handlePoint, maskOf, poseMatrix, toLocalDelta } from '@/lib/editor/pancrop';
 
 export type PreviewOverlayProps = {
   project: Project;
@@ -25,12 +25,14 @@ export type PreviewOverlayProps = {
   source: { width: number; height: number } | null;
   onBegin?: () => void;
   onEnd?: () => void;
-  onPose: (pose: Transform) => void;
+  onPose: (pose: Transform, kind: 'move' | 'scale') => void;
   onMask?: (mask: CropMask) => void;   // el recorte vive en el evento, no en la pose
   onStatus: (message: string) => void;
+  /** Cuántos eventos más hay seleccionados además del principal, para avisar de que se mueven todos. */
+  extraSelected?: number;
 };
 
-export function PreviewOverlay({ project, event, track, pose, source, onBegin, onEnd, onPose, onMask, onStatus }: PreviewOverlayProps) {
+export function PreviewOverlay({ project, event, track, pose, source, onBegin, onEnd, onPose, onMask, onStatus, extraSelected = 0 }: PreviewOverlayProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ handle: HandleId; startX: number; startY: number; pose: Transform; perPixel: number } | null>(null);
   const [active, setActive] = useState<HandleId | null>(null);
@@ -73,9 +75,13 @@ export function PreviewOverlay({ project, event, track, pose, source, onBegin, o
     if (!current) return;
     const output = { x: (pointer.clientX - current.startX) * current.perPixel, y: (pointer.clientY - current.startY) * current.perPixel };
     if (current.handle === 'move') {
-      const next = dragHandle({ frame, source: source ?? frame, pose: current.pose, mask, handle: 'move', delta: output });
-      onPose(next.pose);
-      onStatus(`Encuadre de «${label}»: ${(next.pose.x * 100).toFixed(1)} % a la derecha, ${(next.pose.y * 100).toFixed(1)} % hacia abajo.`);
+      // Con Mayús, la caja se mueve solo en horizontal o solo en vertical (el eje dominante): no queda chueca.
+      const delta = constrainAxis(output, pointer.shiftKey);
+      const next = dragHandle({ frame, source: source ?? frame, pose: current.pose, mask, handle: 'move', delta });
+      onPose(next.pose, 'move');
+      const others = extraSelected > 0 ? ` y ${extraSelected} elemento${extraSelected === 1 ? '' : 's'} más` : '';
+      const straight = pointer.shiftKey ? ' · recto (Mayús)' : '';
+      onStatus(`Encuadre de «${label}»${others}: ${(next.pose.x * 100).toFixed(1)} % a la derecha, ${(next.pose.y * 100).toFixed(1)} % hacia abajo${straight}.`);
       return;
     }
     if (canCrop && (mode === 'crop' || pointer.altKey)) {
@@ -85,7 +91,7 @@ export function PreviewOverlay({ project, event, track, pose, source, onBegin, o
       return;
     }
     const scaled = dragScale({ frame, box, pose: current.pose, handle: current.handle, delta: output });
-    onPose(scaled);
+    onPose(scaled, 'scale');
     onStatus(`Escala de «${label}»: ${Math.round(scaled.scale * 100)} % · ${Math.round(frame.width * scaled.scale)}×${Math.round(frame.height * scaled.scale)} px.`);
   };
   const end = (pointer: React.PointerEvent) => {

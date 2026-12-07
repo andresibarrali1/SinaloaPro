@@ -126,6 +126,12 @@ export function toLocalDelta(delta: Point, pose: Transform): Point {
     y: (delta.x * Math.sin(radians) + delta.y * Math.cos(radians)) / scale,
   };
 }
+// Con Mayús el arrastre se limita al eje en el que más se ha movido: la caja va recta, en horizontal o en
+// vertical, y no se queda torcida por un temblor del pulso.
+export function constrainAxis(delta: Point, shift: boolean): Point {
+  if (!shift) return delta;
+  return Math.abs(delta.x) >= Math.abs(delta.y) ? {x: delta.x, y: 0} : {x: 0, y: delta.y};
+}
 
 // ------------------------------------------------------------------ tiradores
 

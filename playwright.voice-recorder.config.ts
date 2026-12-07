@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'tests',testMatch:'voice-recorder.spec.ts',timeout:60000,expect:{timeout:15000},workers:1,use:{baseURL:'http://127.0.0.1:52971',viewport:{width:1440,height:900},permissions:['microphone'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}},webServer:{command:'node node_modules/vite/bin/vite.js --config vite.client.config.ts --port 52971 --host 127.0.0.1',url:'http://127.0.0.1:52971'},projects:[{name:'edge',use:{channel:'msedge'}}]});

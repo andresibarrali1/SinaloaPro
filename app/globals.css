@@ -1998,6 +1998,61 @@ body {
   font: 11px Consolas, "Segoe UI", sans-serif;
   color: #eaf6fd;
 }
+/* Casilla «Volver a mostrar»: la tarjeta deja pasar los clics, así que esta sí los toma para poder desmarcarla. */
+.welcome-show {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: #eaf6fd;
+  cursor: pointer;
+  user-select: none;
+}
+.welcome-show:hover {
+  background: rgba(122, 198, 236, 0.14);
+}
+.welcome-show input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #7ac6ec;
+  cursor: pointer;
+}
+.welcome-show-note {
+  margin: 3px 0 12px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #a9c2d1;
+}
+.welcome-projects {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 0 auto 14px;
+  padding: 9px 18px;
+  border: 1px solid #7ac6ec;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(122, 198, 236, 0.26), rgba(70, 120, 150, 0.14));
+  color: #eaf8ff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  transition: background-color 120ms ease, transform 120ms ease, border-color 120ms ease;
+}
+.welcome-projects:hover {
+  background: rgba(122, 198, 236, 0.32);
+  border-color: #a7e2ff;
+  transform: translateY(-1px);
+}
 .welcome-timer {
   height: 3px;
   overflow: hidden;

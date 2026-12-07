@@ -1,7 +1,7 @@
 import { Output, BufferTarget, StreamTarget, Mp4OutputFormat, WebMOutputFormat, WavOutputFormat, Mp3OutputFormat, CanvasSource, AudioBufferSource, canEncodeVideo, canEncodeAudio, Quality } from 'mediabunny';
 import { Project, seconds, ticks, FPS, endTime } from './project';
 import { MediaLibrary } from './media';
-import { compose } from './compositor';
+import { compose, type ComposeOptions } from './compositor';
 import { mix } from './audio';
 import type { RenderWritable } from './export-file';
 export type ExportFormat = 'mp4'|'webm'|'wav'|'mp3';
@@ -36,14 +36,28 @@ const yielder=()=>{const channel=new MessageChannel();return ()=>new Promise<voi
 // `destination` es el archivo del usuario: el render se escribe ahí conforme se codifica (sin pasar por memoria y
 // sin tope de tamaño), que es lo que permite exportar vídeos largos a buena calidad. Sin destino se acumula en
 // memoria y se devuelve un Blob, que es lo que hace un navegador sin File System Access.
-export async function renderProject(p:Project,library:MediaLibrary,s:ExportSettings,signal:AbortSignal,onProgress:(progress:ExportProgress)=>void,destination?:ExportDestination):Promise<ExportResult>{
+// Medios que el render necesita de verdad y no están en la biblioteca. Los subtítulos (texto generado, «Texto (copia)»)
+// no tienen archivo propio: su contenido vive en el proyecto y el compositor los dibuja sin tocar la biblioteca.
+export function missingExportMedia(p:Project,library:MediaLibrary){
+ return p.media.filter(m=>m.kind!=='subtitle'&&p.events.some(e=>e.mediaId===m.id)&&!library.items.has(m.id));
+}
+// Keep this document active while another editor window has focus. Each render owns
+// its own lock, so simultaneous exports never wait for one another.
+export async function renderProject(p:Project,library:MediaLibrary,s:ExportSettings,signal:AbortSignal,onProgress:(progress:ExportProgress)=>void,destination?:ExportDestination,composeOptions:ComposeOptions|((time:number)=>ComposeOptions)={}):Promise<ExportResult>{
+ const run=()=>renderProjectFrames(p,library,s,signal,onProgress,destination,composeOptions);
+ return typeof navigator!=='undefined'&&navigator.locks
+  ? navigator.locks.request(`sinaloa-render-${crypto.randomUUID()}`,run) : run();
+}
+async function renderProjectFrames(p:Project,library:MediaLibrary,s:ExportSettings,signal:AbortSignal,onProgress:(progress:ExportProgress)=>void,destination?:ExportDestination,composeOptions:ComposeOptions|((time:number)=>ComposeOptions)={}):Promise<ExportResult>{
  if(s.format==='mp3')await ensureMp3();
  const fps=s.fps.num/s.fps.den,audioCodec=s.format==='mp4'?'aac':s.format==='webm'?'opus':s.format==='mp3'?'mp3':'pcm-s16';
  const wantsVideo=s.includeVideo&&s.format!=='wav'&&s.format!=='mp3',wantsAudio=s.includeAudio;
  const range=resolveRange(p,s),{frames}=plannedFrames(s.fps,range);
  if(range.end<=range.start)throw new Error('El ámbito de exportación está vacío: elige un tramo con duración o exporta el proyecto completo.');
  if(!wantsVideo&&!wantsAudio)throw new Error('Activa al menos una salida: video o audio.');
- const missing=p.media.filter(m=>p.events.some(e=>e.mediaId===m.id)&&!library.items.has(m.id));if(missing.length)throw new Error(`Revincula antes de exportar: ${missing.map(m=>m.name).join(', ')}`);
+ const missing=missingExportMedia(p,library);if(missing.length)throw new Error(`Revincula antes de exportar: ${missing.map(m=>m.name).join(', ')}`);
+ // El audio que se abrió sin decodificar (o que se soltó para hacer sitio) se prepara aquí: exportar sin él saldría mudo.
+ if(wantsAudio){const ids=[...new Set(p.events.filter(e=>e.kind==='audio'&&e.mediaId&&e.start<range.end&&e.start+e.duration>range.start).map(e=>e.mediaId!))];const sinAudio=await library.ensureAudio(ids);if(sinAudio.length)throw new Error(`No hay memoria para decodificar el audio de: ${sinAudio.map(id=>p.media.find(m=>m.id===id)?.name??id).join(', ')}. Elimina del proyecto los medios que no uses y vuelve a exportar.`);}
  const videoOk=wantsVideo?(s.format==='mp4'?await canEncodeVideo('avc',{width:s.width,height:s.height}):s.format==='webm'?await canEncodeVideo('vp9',{width:s.width,height:s.height}):false):true;
  if(!videoOk)throw new Error(`Este navegador no puede codificar video ${s.format==='mp4'?'H.264':'VP9'} a ${s.width}×${s.height}. Prueba otro formato o una resolución menor.`);
  const audioOk=wantsAudio?await canEncodeAudio(audioCodec,{sampleRate:p.sampleRate,numberOfChannels:2}):true;
@@ -71,7 +85,7 @@ export async function renderProject(p:Project,library:MediaLibrary,s:ExportSetti
   await output.start();signal.addEventListener('abort',cancel,{once:true});
   for(let i=0;i<frames;i++){
    check();
-   if(video){await compose(canvas,p,library,range.start+ticks(i/fps));check();await video.add(i/fps,Math.min(1/fps,duration-i/fps));}
+   if(video){await compose(canvas,p,library,range.start+ticks(i/fps),typeof composeOptions==='function'?composeOptions(range.start+ticks(i/fps)):composeOptions);check();await video.add(i/fps,Math.min(1/fps,duration-i/fps));}
    const until=Math.min(duration,(i+1)/fps),needed=Math.round(until*p.sampleRate);
    if(audio&&(needed-audioCursor>=blockSamples||i===frames-1)){
     while(audioCursor<needed){

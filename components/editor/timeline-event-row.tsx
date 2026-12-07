@@ -21,7 +21,7 @@ export type TimelineDragMode = "move" | "left" | "right" | "fadeIn" | "fadeOut";
 export type TimelineActions = {
   drag: (ev: ReactPointerEvent, event: Event, mode: TimelineDragMode) => void;
   select: (ids: string[]) => void;
-  open: (dialog: "event" | "titles" | "pancrop" | "effects") => void;
+  open: (dialog: "event" | "titles" | "pancrop" | "effects" | "generator") => void;
   beginOpacity: (id: string) => void;
   previewOpacity: (value: number) => void;
   endOpacity: (cancel: boolean) => void;
@@ -78,7 +78,7 @@ export const TimelineEventRow = memo(function TimelineEventRow({
       onPointerDown={(ev) => actions.drag(ev, event, "move")}
       onDoubleClick={() => {
         actions.select([event.id]);
-        actions.open(fxDialog);
+        actions.open(event.kind === "color" && !event.adjustmentLayer ? "generator" : fxDialog);
       }}
     >
       <div className="event-title">

@@ -7,6 +7,7 @@
 // estimaciones basadas en los ajustes, no una promesa del codificador; el tiempo se apoya en el último
 // render medido aquí y, mientras no haya ninguno, se dice que todavía no se sabe.
 import { useState } from 'react';
+import {openEditorWindow} from '@/lib/editor/window-session';
 import { AlertTriangle, CheckCircle2, Copy, Download, Film, Info, Magnet, Music, Plus, Save, Trash2, XCircle } from 'lucide-react';
 import { Check, Choice, Field } from './controls';
 import { BATCH_STATUS_LABEL, summarize, type BatchJob } from '@/lib/editor/batch';
@@ -125,6 +126,13 @@ const storage = () => {
 
 export function RenderWorkspace(p: RenderWorkspaceProps) {
   const [presetName, setPresetName] = useState('');
+  const [openingWindow,setOpeningWindow]=useState(false);
+  const [windowError,setWindowError]=useState('');
+  async function newWindow(){
+    setOpeningWindow(true);setWindowError('');
+    try{await openEditorWindow();}catch(e){setWindowError(e instanceof Error?e.message:String(e));}
+    finally{setOpeningWindow(false);}
+  }
   const [saved, setSaved] = useState<SavedRenderPreset[]>(() => loadSavedPresets(storage()));
   const [copied, setCopied] = useState(false);
   const { settings } = p;
@@ -644,11 +652,14 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
         </section>
       )}
 
+      {windowError&&<p role="alert" className="export-warning">{windowError}</p>}
       <footer className="render-footer">
         <p className="export-status" role="status"><Info size={12} aria-hidden="true" /> {p.status}</p>
         <div className="dialog-actions">
           {p.rendering ? (
-            <button type="button" className="render-cancel" onClick={p.onCancel}>Cancelar renderización</button>
+            <><button type="button" onClick={()=>void newWindow()} disabled={openingWindow} title="Trabaja en otro proyecto mientras esta ventana continúa renderizando">
+              <Plus size={15} aria-hidden="true"/> {openingWindow?'Abriendo…':'Abrir otra ventana'}
+            </button><button type="button" className="render-cancel" onClick={p.onCancel}>Cancelar renderización</button></>
           ) : (
             <button type="button" className="render-cta" onClick={p.onRender} disabled={!canRender} title={errors ? 'Corrige los bloqueos del diagnóstico antes de exportar' : !formatReady ? 'El formato elegido no está disponible en este navegador' : p.destination === 'file' ? 'Elegir el archivo y renderizar en él, sin límite de tamaño' : 'Renderizar y descargar el archivo'}>
               <Download size={15} aria-hidden="true" /> {p.destination === 'file' ? 'Renderizar y guardar' : 'Renderizar y descargar'}

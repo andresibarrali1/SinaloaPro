@@ -53,7 +53,7 @@ test('clic derecho en una pista de vídeo crea un texto en la aguja y abre el ed
   await orden.click();
   // El editor de textos se abre solo para el texto recién creado.
   await expect(page.getByRole('dialog').filter({ hasText: 'Títulos y texto' })).toBeVisible({ timeout: 20000 });
-  await expect(page.getByRole('dialog').getByLabel(/Texto \(Intro para otra línea\)/)).toHaveValue('Escribe tu título');
+  await expect(page.getByRole('dialog').getByLabel('Contenido del texto')).toHaveValue('Escribe tu título');
 
   await expect.poll(async () => ((await guardado(page))?.events ?? []).filter((evento) => evento.kind === 'text').length, { message: 'el texto llega al proyecto guardado' }).toBe(1);
   const proyecto = (await guardado(page))!;
@@ -68,7 +68,7 @@ test('clic derecho en una pista de vídeo crea un texto en la aguja y abre el ed
   expect(Math.abs(inicio - (horas * 3600 + minutos * 60 + segundos)), 'el texto empieza en la aguja').toBeLessThan(1);
 
   // Escribir el texto y comprobar que se guarda en el evento.
-  const area = page.getByRole('dialog').getByLabel(/Texto \(Intro para otra línea\)/);
+  const area = page.getByRole('dialog').getByLabel('Contenido del texto');
   await area.fill('Bienvenidos a Sinaloa Pro');
   await expect.poll(async () => ((await guardado(page))?.events ?? []).filter((evento) => evento.kind === 'text').map((evento) => evento.text)[0]).toBe('Bienvenidos a Sinaloa Pro');
 });
@@ -100,4 +100,50 @@ test('en una pista de audio la orden aparece deshabilitada', async ({ page }) =>
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   expect(((await guardado(page))?.events ?? []).length, 'no se creó ningún evento').toBe(antes);
+});
+
+test('un texto generado no pide revincular al exportar', async ({page}) => {
+  await page.goto('/?bienvenida=no', {waitUntil: 'domcontentloaded'});
+  await expect(page.locator('.vegas-toolbar')).toBeVisible({timeout: 60000});
+  const resultado = await page.evaluate(async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const load = (url: string): Promise<any> => import(/* @vite-ignore */url);
+    const {renderProject} = await load('/lib/editor/export.ts');
+    const {newProject, newEvent, newTrack, ticks} = await load('/lib/editor/project.ts');
+    const {MediaLibrary} = await load('/lib/editor/media.ts');
+    const project = newProject();
+    const track = newTrack('video');
+    const text = newEvent(track.id, 'text', 0, ticks(2));
+    text.mediaId = 'texto-1';
+    project.events.push(text);
+    project.media.push({id: 'texto-1', name: 'Texto (copia)', kind: 'subtitle', size: 0, modified: 0, duration: ticks(2), width: 0, height: 0, hasAudio: false, mime: 'text/plain'});
+    const library = new MediaLibrary();
+    const rendered = await renderProject(project, library, {width: 320, height: 180, fps: project.fps, format: 'wav', quality: 'draft', scope: 'full', start: 0, end: 0, includeVideo: false, includeAudio: true, bitrateMbps: null}, new AbortController().signal, () => {});
+    library.dispose();
+    return {size: rendered.blob.size};
+  });
+  expect(resultado.size, 'el render termina sin pedir revincular el texto').toBeGreaterThan(0);
+});
+
+test('un texto generado no cuenta como medio faltante ni bloquea la reproducción al reabrir', async ({ page }) => {
+  await abrirConClip(page);
+  await ponerAguja(page, 320);
+  await clicDerechoEnCarril(page, page.locator('.track-lane.video').nth(1));
+  await page.getByRole('menuitem', { name: /Insertar texto en esta pista/ }).click();
+  await expect(page.getByRole('dialog').filter({ hasText: 'Títulos y texto' })).toBeVisible({ timeout: 20000 });
+  await expect.poll(async () => ((await guardado(page))?.events ?? []).filter((evento) => evento.kind === 'text').length, { message: 'el texto queda guardado' }).toBe(1);
+  await page.waitForTimeout(900);
+
+  // El texto no tiene archivo (su contenido vive en el proyecto): al reabrir no debe pedir revincular nada.
+  await page.reload();
+  await expect(page.locator('.vegas-toolbar')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('.timeline-event')).toHaveCount(3, { timeout: 30000 });
+  await expect(page.locator('.statusbar [role=status]')).toContainText('Proyecto restaurado', { timeout: 30000 });
+  await expect(page.locator('.statusbar [role=status]')).not.toContainText('faltante');
+  const antes = await page.locator('.big-timecode').innerText();
+  await page.getByRole('button', { name: 'Reproducir / detener (Espacio)' }).click();
+  await page.waitForTimeout(1300);
+  const despues = await page.locator('.big-timecode').innerText();
+  await expect(page.locator('.statusbar [role=status]')).not.toContainText('Revincula');
+  expect(despues, 'la reproducción avanza').not.toBe(antes);
 });

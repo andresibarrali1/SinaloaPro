@@ -1,0 +1,37 @@
+import {test,expect} from '@playwright/test';
+for(const kind of ['voz','pantalla'])test(`minimizar ${kind} conserva la toma y permite usar el editor`,async({page})=>{
+ await page.addInitScript(()=>{
+  const Native=window.MediaRecorder;(window as any).createdRecorders=[];
+  window.MediaRecorder=class extends Native{constructor(stream:MediaStream,options?:MediaRecorderOptions){super(stream,options);(window as any).createdRecorders.push(this);}};
+  navigator.mediaDevices.getDisplayMedia=async()=>{const canvas=document.createElement('canvas');canvas.width=320;canvas.height=180;setInterval(()=>canvas.getContext('2d')!.fillRect(0,0,320,180),50);return canvas.captureStream(10);};
+ });
+ await page.goto('/?bienvenida=no');const launch=page.getByRole('button',{name:`Grabar ${kind}`,exact:true});await launch.click();const modal=page.locator('.voice-recorder[role=dialog]');
+ const name=modal.getByLabel('Nombre de la grabación');await name.fill('Toma conservada');
+ if(kind==='pantalla')await modal.getByRole('button',{name:'Elegir pantalla o ventana'}).click();
+ await modal.getByRole('button',{name:kind==='voz'?'Grabar voz':'Grabar',exact:true}).click();
+ await expect(modal.getByLabel('Duración de la grabación')).not.toHaveText('00:00');
+ await modal.getByRole('button',{name:'Minimizar grabador'}).click();
+ const dock=page.getByRole('region',{name:`Grabación de ${kind} minimizada`});await expect(dock).toBeVisible();await expect(modal).toHaveCount(0);
+ await page.getByRole('button',{name:'Acercar la vista previa',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>document.body.style.pointerEvents)).not.toBe('none');
+ expect(await page.evaluate(()=>(window as any).createdRecorders[0].state)).toBe('recording');
+ const header=dock.getByLabel(`Mover grabación de ${kind}`),before=(await dock.boundingBox())!;
+ const handle=(await header.boundingBox())!;await page.mouse.move(handle.x+45,handle.y+12);await page.mouse.down();await page.mouse.move(245,212,{steps:8});await page.mouse.up();
+ const moved=(await dock.boundingBox())!;expect(moved.x).toBeLessThan(before.x-100);
+ await page.getByRole('button',{name:/^Propiedades del proyecto/}).first().click();
+ const properties=page.locator('[role=dialog]').filter({hasText:'Propiedades del proyecto'});await expect(properties).toBeVisible();await expect(dock).toBeVisible();
+ expect(await dock.evaluate(el=>el.matches(':popover-open'))).toBe(true);
+ const restore=dock.getByRole('button',{name:'Abrir grabador'});await restore.focus();await expect(restore).toBeFocused();
+ await dock.getByRole('button',{name:'Pausar',exact:true}).click();expect(await page.evaluate(()=>(window as any).createdRecorders[0].state)).toBe('paused');
+ await dock.getByRole('button',{name:'Reanudar',exact:true}).click();
+ await dock.getByRole('button',{name:'Abrir grabador'}).click();await expect(modal).toBeVisible();await expect(name).toHaveValue('Toma conservada');
+ if(kind==='pantalla')await expect.poll(()=>page.getByLabel('Vista previa de lo que se comparte').evaluate((v:HTMLVideoElement)=>!!v.srcObject&&!v.paused)).toBe(true);
+ expect(await page.evaluate(()=>(window as any).createdRecorders.length)).toBe(1);
+ await modal.getByRole('button',{name:'Minimizar grabador'}).click();await expect(dock).toBeVisible();
+ expect((await dock.boundingBox())!.x).toBeCloseTo(moved.x,0);
+ await page.setViewportSize({width:1000,height:700});const box=(await dock.boundingBox())!;expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(1000);expect(box.y+box.height).toBeLessThanOrEqual(700);
+ await dock.getByRole('button',{name:'Detener grabación'}).click();
+ await expect(modal).toBeVisible();await expect(modal.getByRole('button',{name:'Eliminar grabación'})).toBeVisible();
+ await modal.getByRole('button',{name:'Minimizar grabador'}).click();await dock.getByRole('button',{name:'Abrir grabador'}).click();
+ await expect(name).toHaveValue('Toma conservada');await modal.getByRole('button',{name:'Eliminar grabación'}).click();
+});

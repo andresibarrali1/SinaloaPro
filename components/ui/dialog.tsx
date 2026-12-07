@@ -51,6 +51,7 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -65,6 +66,10 @@ function DialogContent({
           className
         )}
         {...props}
+        onInteractOutside={event=>{
+          if((event.target as Element|null)?.closest?.('.recorder-dock')){event.preventDefault();return;}
+          onInteractOutside?.(event);
+        }}
       >
         {children}
         {showCloseButton && (

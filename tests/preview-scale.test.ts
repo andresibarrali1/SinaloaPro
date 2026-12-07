@@ -1,7 +1,7 @@
 // Pruebas del escalado con ancla fija: es lo que hace el redimensionado desde la vista previa.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {applyMatrix,boxCorners,contentBox,dragScale,fittedBox,frameBox,handlePoint,oppositeHandle,poseMatrix} from '../lib/editor/pancrop';
+import {applyMatrix,boxCorners,constrainAxis,contentBox,dragScale,fittedBox,frameBox,handlePoint,oppositeHandle,poseMatrix} from '../lib/editor/pancrop';
 import {CropMask,Transform,transform as newTransform} from '../lib/editor/project';
 
 const frame={width:320,height:180};
@@ -109,4 +109,11 @@ test('el recorte no se toca al escalar desde la vista previa',()=>{
  const afterWidth=boxCorners(after,frame,scaled)[1].x-boxCorners(after,frame,scaled)[0].x;
  close(afterWidth/beforeWidth,scaled.scale,1e-9);
  void fittedBox; void frameBox;
+});
+
+test('con Mayús el arrastre se limita al eje dominante para que la caja vaya recta',()=>{
+ assert.deepEqual(constrainAxis({x:50,y:10},true),{x:50,y:0});
+ assert.deepEqual(constrainAxis({x:10,y:-60},true),{x:0,y:-60});
+ assert.deepEqual(constrainAxis({x:-25,y:25},true),{x:-25,y:0},'un empate se queda en horizontal');
+ assert.deepEqual(constrainAxis({x:50,y:10},false),{x:50,y:10},'sin Mayús el arrastre es libre');
 });
