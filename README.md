@@ -2,13 +2,25 @@
 
 **Editor multipista de video y audio en español para Windows, macOS y Linux.** Graba la pantalla, monta clips, añade subtítulos y exporta hasta en 4K desde el navegador de tu computadora.
 
-[Descargar ZIP](https://github.com/andresibarrali1/SinaloaPro/archive/refs/heads/master.zip) · [Instalación](#instalación) · [Capturas](#capturas) · [Manual](MANUAL.md) · [Licencia GPL v3 o posterior](LICENSE)
+[Descargar versión web](https://github.com/andresibarrali1/SinaloaPro/releases/latest/download/Sinaloa-Pro-Web.zip) · [Versiones](https://github.com/andresibarrali1/SinaloaPro/releases) · [Instalación](#instalación) · [Capturas](#capturas) · [Manual](MANUAL.md) · [Licencia GPL v3 o posterior](LICENSE)
 
 ![Sinaloa Pro con el proyecto Costa del Pacífico, el catálogo de transiciones y tres pistas de edición](docs/capturas/editor.png)
 
 ## Instalación
 
-Necesitas [Node.js](https://nodejs.org/) **22.13.0 o posterior**, con npm, y un navegador de escritorio. Recomendamos Chrome o Edge para aprovechar los codificadores de video. La primera instalación requiere conexión a internet.
+Necesitas [Node.js](https://nodejs.org/) **22.13.0 o posterior** y un navegador de escritorio. Recomendamos Chrome o Edge para aprovechar los codificadores de video.
+
+### Opción rápida con la versión compilada
+
+1. Instala Node.js y [descarga Sinaloa-Pro-Web.zip](https://github.com/andresibarrali1/SinaloaPro/releases/latest/download/Sinaloa-Pro-Web.zip).
+2. Extrae todo el ZIP. En Windows haz doble clic en **Iniciar.cmd**. En macOS o Linux abre una terminal en la carpeta extraída y ejecuta `node scripts/start-production.mjs`.
+3. Abre [127.0.0.1:5173](http://127.0.0.1:5173/) y deja la terminal abierta mientras editas.
+
+El ZIP ya incluye el editor compilado. Para actualizarlo, guarda tus proyectos fuera de la carpeta de la aplicación, detén el servidor con **Ctrl+C** y extrae la nueva versión en otra carpeta.
+
+### Desde el código fuente
+
+Elige esta opción para modificar el editor. La primera instalación descarga las dependencias con npm.
 
 1. Instala Node.js y comprueba la versión con `node -v`.
 2. [Descarga el proyecto](https://github.com/andresibarrali1/SinaloaPro/archive/refs/heads/master.zip) y descomprime el ZIP en una carpeta donde puedas guardar archivos.

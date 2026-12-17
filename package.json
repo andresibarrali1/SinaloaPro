@@ -1,6 +1,7 @@
 {
   "name": "corte15-editor-local",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "Editor de video multipista en español con grabación, subtítulos, clave cromática y exportación local hasta en 4K.",
   "license": "GPL-3.0-or-later",
   "engines": {
     "node": ">=22.13.0"
