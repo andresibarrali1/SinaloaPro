@@ -1,6 +1,6 @@
 # Sinaloa Pro
 
-**Editor multipista de video y audio en español para Windows, macOS y Linux.** Graba la pantalla, monta clips, añade subtítulos y exporta hasta en 4K desde el navegador de tu computadora.
+**Sinaloa Pro es un editor multipista de video y audio en español inspirado en VEGAS Pro.** Graba la pantalla, monta clips, añade subtítulos y exporta hasta en 4K desde el navegador en Windows, macOS o Linux.
 
 [Descargar versión web](https://github.com/andresibarrali1/SinaloaPro/releases/latest/download/Sinaloa-Pro-Web.zip) · [Versiones](https://github.com/andresibarrali1/SinaloaPro/releases) · [Instalación](#instalación) · [Capturas](#capturas) · [Manual](MANUAL.md) · [Licencia GPL v3 o posterior](LICENSE)
 
