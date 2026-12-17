@@ -13,6 +13,7 @@
 # testing
 /coverage
 # artefactos de las pruebas en navegador (evidencias regenerables)
+/evidencias/
 /test-results/
 /playwright-report/
 *.tsbuildinfo

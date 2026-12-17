@@ -1,8 +1,7 @@
 'use client';
 // Diálogo «Propiedades» del evento, calcado del de VEGAS Pro 15.
 //
-// Sus dos pestañas y sus etiquetas salen de la tabla de cadenas en español del propio VEGAS 15 (recursos de
-// idioma 1034 de vegas150.exe):
+// Opciones de las pestañas de vídeo y audio.
 //   Evento de vídeo:  Nombre de toma activa · Modificadores (Silencio, Bloqueo, Bucle, Mantener relación de
 //                     aspecto, Reducir parpadeo de entrelazado) · Utilice el modo Re-muestreo de proyecto /
 //                     Forzar re-muestreo / Deshabilitar re-muestreo · Velocidad de reproducción ·

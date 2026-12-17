@@ -1,6 +1,6 @@
 > **Sinaloa Pro** — editor de vídeo gratuito y de código abierto. Este documento conserva el nombre antiguo, «Corte 15», en las entradas históricas y en el nombre del formato de archivo (`.corte15`), que no cambia para que los proyectos guardados se sigan abriendo.
 
-> Actualización 2026-10-13: el Pan/Crop de evento se sustituyó. Estado, pruebas y diferencias pendientes: [PANCROP-2026-10-13](outputs/PANCROP-2026-10-13.md). Las descripciones antiguas del recorte por márgenes corresponden al motor heredado.
+> El recorte por márgenes corresponde al motor anterior de Pan/Crop.
 
 # Sinaloa Pro — matriz de funciones
 
@@ -12,7 +12,7 @@ Leyenda:
 - **⬜ Pendiente** — no implementada.
 - **🌐 Limitada por el navegador** — depende de APIs que no todos los motores exponen.
 
-Cada fila indica la evidencia. Las pruebas automatizadas están en `tests/`.
+Las pruebas automatizadas de estas funciones están en `tests/`.
 
 > **Nota sobre la referencia visual.** La captura de VEGAS Pro 15 mencionada en el encargo no estuvo
 > disponible en esta sesión de trabajo (no hay ninguna imagen de referencia en el repositorio ni en el
@@ -42,7 +42,7 @@ Cada fila indica la evidencia. Las pruebas automatizadas están en `tests/`.
 
 | Función | Estado | Evidencia |
 |---|---|---|
-| Tema gris oscuro, controles compactos, radio 0, tipografía pequeña | ✅ | `app/editor.css`, captura del editor en `test-results/.../editor.png` |
+| Tema gris oscuro, controles compactos, radio 0, tipografía pequeña | ✅ | `app/editor.css` |
 | Marca: Sinaloa Pro | ✅ | El editor se llama **Sinaloa Pro**, «editor de vídeo gratuito y de código abierto», hecho con cariño de parte de **@andresibarrali**. El nombre aparece en la barra de título, el manifiesto y la ventana instalada, la ayuda, los mensajes y los lanzadores. El formato de archivo sigue siendo `.corte15` para que los proyectos guardados se abran igual |
 | Ventana de bienvenida | ✅ | Sale al abrir el editor y al crear un proyecto nuevo; se quita sola a los **7 segundos** o al pulsar la **X** de la esquina (también con Escape). Trae la casilla **Volver a mostrar**, marcada de fábrica: al desmarcarla la ventana no vuelve a salir al arrancar, al abrir un proyecto ni al crear uno nuevo (la preferencia se guarda en `localStorage`, `lib/editor/welcome-preference.ts`), y se recupera desde **Ayuda → Ver la bienvenida**. La app de escritorio (Sinaloa Tauri) usa el mismo componente y la misma preferencia en el `localStorage` del WebView. Aunque la bienvenida esté desactivada, la **ventana de proyectos** sigue saliendo al abrir la aplicación. El fondo deja pasar los clics, así que se puede trabajar mientras está; el botón **Ver mis proyectos** o el cierre dan paso a la ventana de proyectos. Con `?bienvenida=no` no aparece |
 | Ventana de proyectos (continuar, guardados, nuevo, abrir) | ✅ | Después de la bienvenida —o directamente al abrir la app si la bienvenida está desactivada— sale un lanzador modal con el proyecto abierto, los proyectos guardados en IndexedDB con miniatura, duración y fecha, **Nuevo proyecto**, **Abrir proyecto** (.SNLPRO, .corte15, XML, EDL) y borrado de copias; también desde **Archivo → Inicio · proyectos guardados**. `components/editor/project-hub.tsx`, `lib/editor/project-library.ts`; E2E `tests/proyecto-hub.spec.ts` (2) y unitarias `tests/project-library.test.ts` |
@@ -385,7 +385,7 @@ Para instalarla: `npm run build` y `npm start` (sirve `dist/` en `http://127.0.0
 | Formatos incompatibles con error comprensible | ✅ | E2E con `corrupto.mp4` |
 | Comparación visual con la captura de referencia | ⬜ | **No realizada: la captura no estaba disponible** |
 | Pruebas en navegadores y sistemas reales (manuales) | ⬜ | Solo pruebas automatizadas; ningún equipo macOS/Linux |
-| Documentación de ejecución, dependencias y limitaciones | ✅ | `README.md` y este archivo |
+| Documentación de ejecución, dependencias y limitaciones | ✅ | `README.md`, este archivo y `MANUAL.md` |
 
 ## 12. Atajos de calidad del propio editor
 
@@ -458,7 +458,8 @@ Lista de trabajo hacia la paridad, ordenada por impacto visual o funcional:
 17. **Clic derecho**: dentro del editor se sustituye el menú del navegador por uno propio en la línea de
    tiempo, el panel de medios y el monitor. En el resto de la página (documentación, diálogos del sistema) el
    navegador sigue mostrando el suyo, que es lo que corresponde.
-18. **Funciones de VEGAS que existen como script instalado y siguen pendientes**: promover los marcadores del material a la línea de tiempo (`Promote Media
+18. **Funciones de VEGAS que existen como script instalado y siguen pendientes**
+   promover los marcadores del material a la línea de tiempo (`Promote Media
    Markers.cs`, exige leer los marcadores del contenedor, que el navegador no expone de forma estándar);
    promover subtítulos incrustados CEA-608 (`Promote Media Closed Captioning.cs`, el navegador no los
    decodifica); exportar subtítulos a SCC/QuickTime (`Export Closed Captioning for *.cs`, aquí solo hay `.srt`);
@@ -551,21 +552,6 @@ consumo de memoria, que no se instrumenta.
 Cuando faltan APIs, el editor lo indica en una banda de aviso al arrancar y deshabilita la exportación con una
 explicación, en lugar de ofrecer un botón que falla.
 
-## 11. Versión nativa en Rust (`rust/`)
+## 11. Aplicación de escritorio
 
-La misma aplicación, escrita íntegramente en Rust como programa de escritorio: sin navegador, sin HTML y sin JavaScript.
-Vive en la subcarpeta `rust/` y habla el mismo formato que la versión web.
-
-| Función | Estado | Detalle |
-|---|---|---|
-| Ventana nativa y armazón completo | ✅ | Barra de título con «Sinaloa Pro», menús Archivo…Ayuda, barra de iconos, panel de medios con carpetas, vista previa, medidor maestro, línea de tiempo y barra de estado, con los colores de `app/editor.css` |
-| Proyecto `.corte15`: abrir y guardar | ✅ | Mismo JSON, mismos tics (705.600.000/s). Una prueba abre un proyecto real y comprueba campo por campo que al reescribirlo no se pierde nada |
-| Los 59 atajos de Vegas Pro 15 + los propios | ✅ | Misma tabla, mismos alias (Retroceso→borrar, Ctrl+Y→rehacer) y mismas etiquetas que la versión web |
-| Medios | 🟡 | Importación con `ffprobe` (duración, tamaño, audio, `.srt`); faltan miniaturas, formas de onda reales y revincular |
-| Línea de tiempo | 🟡 | Regla, cursor, pistas, eventos con sus colores, selección y arrastre con ajuste, dividir, borrar y zoom; faltan recorte por bordes, rizo, envolventes y marquesina |
-| Vista previa | 🟡 | Pinta el evento bajo el cursor; todavía no decodifica fotogramas con ffmpeg |
-| Texto, efectos, transiciones, audio y exportación | ⬜ | Pendientes (menú Insertar ya crea texto y color sólido como eventos) |
-| Pruebas | ✅ | 19 pruebas de Rust (`cargo test`): modelo, atajos, medios y el proyecto real |
-
-La matriz completa, con lo que falta y cómo se comprueba cada cosa, está en [`rust/PARIDAD.md`](rust/PARIDAD.md).
-Se abre con `rust\ejecutar.cmd` (compila la primera vez) o `rust\ejecutar.cmd "proyecto.corte15"`.
+Consulta la [guía de Tauri y Rust](README.md#aplicación-de-escritorio-con-tauri-y-rust) para compilar la interfaz web como aplicación de escritorio.

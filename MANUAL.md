@@ -550,7 +550,7 @@ Cómo está hecho, porque no es obvio: el lienzo 2D solo sabe de transformacione
 no lo es. El editor calcula la proyección exacta de las cuatro esquinas y después escribe el resultado píxel a
 píxel invirtiendo el mapeo proyectivo (con muestreo bilineal del origen), así que no hay costuras de rejilla
 ni aproximaciones por celdas. El coste es lineal en el área del fotograma: unos 12 ms a 640×360 y unos 103 ms
-a 1080p por evento girado, medidos en `outputs/probe-3d-rendimiento.ts`.
+a 1080p por evento girado.
 
 **Edición de precisión** (menú *Editar* y teclado). Con la selección hecha:
 
@@ -791,8 +791,7 @@ clic abre sus propiedades y el editor de títulos.
 
 ## 5.9 Quitar bandas negras, exportar marcadores y una salida por pista
 
-Tres funciones que VEGAS Pro 15 no trae en su interfaz sino **como scripts instalados** en `Script Menu\`, y que
-ahora están en Corte15.
+Estas tres herramientas se pueden usar directamente desde Sinaloa Pro.
 
 ### Quitar bandas negras (`Remove Letterboxing.cs`)
 
@@ -810,8 +809,8 @@ Sin selección se aplican a **todos** los eventos de vídeo, como el script. La 
 prueba con fotogramas sintéticos (`tests/letterbox.test.ts`: bandas horizontales, laterales, las cuatro,
 fotograma entero oscuro, bandas de un par de píxeles, gris frente a negro, bandas no uniformes y el tope del
 45 % por lado del modelo de recorte), y el flujo de navegador la comprueba con **imágenes reales con bandas
-incrustadas** (`tests/fixtures/bandas-horizontales.png` y `bandas-laterales.png`, generadas por
-`outputs/generar-fixtures-bandas.mjs`): la banda de 30 px de 180 se recorta al 16,7 %, la lateral al 16,7 % y
+incrustadas** (`tests/fixtures/bandas-horizontales.png` y `bandas-laterales.png`).
+La banda de 30 px de 180 se recorta al 16,7 %, la lateral al 16,7 % y
 una imagen sin bandas **no se toca**.
 
 ### Exportar los marcadores (`Export Chapters.cs` y `Export Regions as Subtitles.cs`)
@@ -844,9 +843,7 @@ pista con su nombre.
 
 ## 5.10 El clic derecho del evento y la ventana «Propiedades», como los de VEGAS Pro 15
 
-El menú del clic derecho sobre un evento y el diálogo «Propiedades» que abre su última entrada son ahora los de
-VEGAS 15: se copiaron **los rótulos y el orden** de la tabla de cadenas en español del propio `vegas150.exe`
-(idioma 1034).
+El menú contextual de cada evento y su ventana de propiedades siguen el orden de VEGAS Pro 15.
 
 ### El menú
 
@@ -959,8 +956,6 @@ archivo corrupto con extensión `.mp4`. `@ffmpeg-installer/ffmpeg`, `@ffprobe-in
 `@napi-rs/canvas` son dependencias **de desarrollo**: solo se usan para generar medios, comparar píxeles en
 las pruebas de composición y verificar la salida exportada. El editor en el navegador no las usa.
 
-
-
 ## 7. Compatibilidad real por motor
 
 La detección es por capacidades, no por nombre de navegador: el editor comprueba si existen los códecs antes
@@ -985,7 +980,8 @@ resultado real de importar cada archivo de prueba.
 
 ## 9. Limitaciones conocidas
 
-Enumera lo que **no** está resuelto, sin adornos; el detalle está en [FEATURES.md](FEATURES.md). Para intercambiar proyectos, usa XML o EDL (§5.1).
+Consulta la [lista de funciones](FEATURES.md) para conocer el estado de cada herramienta.
+Para intercambiar proyectos, usa XML o EDL (§5.1).
 En la exportación, Chrome y Edge
 escriben el archivo directamente en disco (sin límite de tamaño) y en los demás navegadores se retiene en memoria,
 donde solo se avisa a partir de 256 MB; no hay renderizado en segundo plano; de la composición 3D ya están los giros
