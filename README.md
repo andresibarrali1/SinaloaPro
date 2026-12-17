@@ -1,8 +1,8 @@
 # Sinaloa Pro
 
-**Sinaloa Pro es un editor multipista de video y audio en español inspirado en VEGAS Pro.** Graba la pantalla, monta clips, añade subtítulos y exporta hasta en 4K desde el navegador en Windows, macOS o Linux.
+**Sinaloa Pro es una alternativa gratuita y de código abierto a VEGAS Pro.** Este editor multipista en español se inspira en su flujo de trabajo. Graba la pantalla, monta clips, mezcla audio, añade subtítulos y exporta hasta en 4K desde el navegador en Windows, macOS o Linux.
 
-[Descargar versión web](https://github.com/andresibarrali1/SinaloaPro/releases/latest/download/Sinaloa-Pro-Web.zip) · [Versiones](https://github.com/andresibarrali1/SinaloaPro/releases) · [Instalación](#instalación) · [Capturas](#capturas) · [Manual](MANUAL.md) · [Licencia GPL v3 o posterior](LICENSE)
+[Descargar versión web](https://github.com/andresibarrali1/SinaloaPro/releases/latest/download/Sinaloa-Pro-Web.zip) · [Versiones](https://github.com/andresibarrali1/SinaloaPro/releases) · [Instalación](#instalación) · [Tauri y Rust](#aplicación-de-escritorio-con-tauri-y-rust) · [Capturas](#capturas) · [Manual](MANUAL.md) · [Licencia GPL v3 o posterior](LICENSE)
 
 ![Sinaloa Pro con el proyecto Costa del Pacífico, el catálogo de transiciones y tres pistas de edición](docs/capturas/editor.png)
 
@@ -47,6 +47,70 @@ npm run serve
 ```
 
 Para actualizar una copia instalada con Git, detén el servidor, ejecuta `git pull --ff-only` y repite los tres comandos de npm. Para desarrollar con recarga automática, ejecuta `npm run dev` después de instalar las dependencias.
+
+## Aplicación de escritorio con Tauri y Rust
+
+Puedes empaquetar el editor web en una aplicación con ventana nativa y un ejecutable de Rust. Tauri 2 incluye la interfaz compilada y la muestra con el motor web del sistema. Una vez instalada, la aplicación funciona sin iniciar Node.js ni mantener una terminal abierta.
+
+Esta guía crea una edición local a partir del código público. Las integraciones de la edición de escritorio independiente, como el seguimiento global del cursor y los controles de grabación de la barra de tareas, requieren código adicional.
+
+### 1. Prepara el equipo
+
+Instala [Node.js 22.13 o posterior](https://nodejs.org/), Git y [Rust estable con rustup](https://rustup.rs/). Sigue los [requisitos de Tauri para tu sistema](https://v2.tauri.app/start/prerequisites/).
+
+| Sistema | Herramientas necesarias |
+| --- | --- |
+| Windows | Microsoft C++ Build Tools con **Desarrollo para el escritorio con C++**, Windows SDK, WebView2 y Rust con MSVC. |
+| macOS | Ejecuta `xcode-select --install` para instalar las herramientas de línea de comandos de Xcode. |
+| Linux | Instala WebKitGTK 4.1 y las bibliotecas de desarrollo indicadas para tu distribución en la guía de Tauri. |
+
+Abre una terminal nueva y comprueba que `node -v`, `npm -v`, `rustc -V` y `cargo -V` muestran sus versiones.
+
+### 2. Crea el proyecto de escritorio
+
+Parte del código fuente. Si ya clonaste el repositorio, empieza en la carpeta que contiene `package.json` y omite las dos primeras líneas. Detén cualquier servidor que esté usando el puerto 5173.
+
+```sh
+git clone https://github.com/andresibarrali1/SinaloaPro.git
+cd SinaloaPro
+npm ci
+npm install --save-dev @tauri-apps/cli@2.12.4
+npx tauri init --ci --app-name "Sinaloa Pro Local" --window-title "Sinaloa Pro" --frontend-dist "../dist" --dev-url "http://127.0.0.1:5173" --before-dev-command "npm run dev" --before-build-command "npm run build"
+```
+
+Ejecuta `tauri init` una sola vez. Genera la carpeta `src-tauri` con el proyecto de Rust y conecta la ventana con Vite.
+
+### 3. Configura la ventana
+
+Abre `src-tauri/tauri.conf.json`. Sustituye el valor predeterminado de `identifier` por uno propio, por ejemplo `com.ejemplo.sinaloaprolocal`. Dentro de `app.windows`, modifica el primer objeto para que quede así. Conserva el resto del archivo.
+
+```json
+{
+  "title": "Sinaloa Pro",
+  "width": 1280,
+  "height": 800,
+  "minWidth": 960,
+  "minHeight": 640,
+  "resizable": true,
+  "dragDropEnabled": false
+}
+```
+
+El ajuste `dragDropEnabled` permite que en Windows el editor gestione directamente el arrastre de clips mediante HTML.
+
+### 4. Prueba la aplicación y crea el instalador
+
+Desde la carpeta que contiene `package.json`, ejecuta `npx tauri dev`. La primera ejecución descarga y compila las dependencias de Rust. Prueba a importar un clip, arrastrarlo a la línea de tiempo y exportar unos segundos. Los códecs disponibles dependen del motor web del sistema.
+
+Cierra la prueba con **Ctrl+C** y ejecuta el comando correspondiente en el sistema de destino.
+
+| Sistema | Comando | Resultado habitual en `src-tauri/target/release/bundle/` |
+| --- | --- | --- |
+| Windows | `npx tauri build --bundles nsis` | Instalador `.exe` en `nsis/` |
+| macOS | `npx tauri build --bundles dmg` | Imagen `.dmg` en `dmg/` |
+| Linux | `npx tauri build --bundles deb` | Paquete `.deb` en `deb/` para Debian y Ubuntu |
+
+Para consultar otras opciones, revisa la [referencia de la CLI](https://v2.tauri.app/reference/cli/) y la [guía de distribución de Tauri](https://v2.tauri.app/distribute/).
 
 ## Tu primer video
 
