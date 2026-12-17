@@ -1,0 +1,42 @@
+'use client';
+import {restoreWorkspaceWindow} from './workspace-windows';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Dialog,DialogContent,DialogDescription,DialogTitle} from '@/components/ui/dialog';
+import {decodeSound,runSoundRemoval} from '@/lib/editor/sound-removal-client';
+import type {SoundRemoval,SoundMatch} from '@/lib/editor/sound-removal';
+
+export function SoundRemovalDialog({file,name,from,to,onClose,onApply,applying,progress,onCancel}:{file:File;name:string;from:number;to:number;onClose:()=>void;onApply:(settings:SoundRemoval)=>Promise<boolean|undefined>;applying:boolean;progress:number|null;onCancel:()=>void}){
+ const [buffer,setBuffer]=useState<AudioBuffer|null>(null),[start,setStart]=useState(from),[end,setEnd]=useState(from+.5),[threshold,setThreshold]=useState(.86),[reduction,setReduction]=useState(40);
+ const [scope,setScope]=useState<'selection'|'all'>('selection'),[analysis,setAnalysis]=useState<{settings:SoundRemoval;matches:SoundMatch[]}|null>(null),[error,setError]=useState(''),[working,setWorking]=useState(false),[done,setDone]=useState(0),[preview,setPreview]=useState('');
+ const controller=useRef<AbortController|null>(null),audio=useRef<HTMLAudioElement|null>(null),drag=useRef<number|null>(null);
+ const url=useMemo(()=>URL.createObjectURL(file),[file]);
+ useEffect(()=>{let alive=true;decodeSound(file).then(b=>{if(alive){setBuffer(b);setEnd(Math.min(b.duration,to,from+.5));}}).catch(e=>{if(alive)setError(e.message);});return()=>{alive=false;controller.current?.abort();URL.revokeObjectURL(url);};},[file,url,from,to]);
+ useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview);},[preview]);
+ const upper=Math.min(to,buffer?.duration??to),span=Math.max(.001,upper-from),busy=working||applying;
+ const wave=useMemo(()=>{if(!buffer)return '';const ch=buffer.getChannelData(0),points:string[]=[];for(let x=0;x<900;x++){const a=Math.floor((from+x/900*span)*buffer.sampleRate),b=Math.min(ch.length,Math.ceil((from+(x+1)/900*span)*buffer.sampleRate));let min=0,max=0;for(let i=a;i<b;i++){min=Math.min(min,ch[i]);max=Math.max(max,ch[i]);}points.push(`M${x},${70-min*65}V${70-max*65}`);}return points.join('');},[buffer,from,span]);
+ const invalidate=()=>{controller.current?.abort();setAnalysis(null);setPreview('');setError('');audio.current?.pause();};
+ const valid=!!buffer&&start>=from&&end<=upper+.001&&end-start>=.05;
+ const settings:SoundRemoval={profile:analysis?.settings.profile??{rate:48000,power:[]},start,end,from,to:upper,scope,threshold,reduction};
+ async function analyse(){if(!buffer||!valid)return;setWorking(true);setError('');setDone(0);const c=new AbortController();controller.current=c;
+  try{const result=await runSoundRemoval(buffer,{...settings,scope:'all'},c.signal,setDone,{learn:true,analyseOnly:true});setAnalysis(result);}catch(e){if(!c.signal.aborted)setError(e instanceof Error?e.message:String(e));}finally{setWorking(false);}
+ }
+ async function listenResult(){if(!buffer||!analysis)return;setWorking(true);setError('');setDone(0);const c=new AbortController();controller.current=c;
+  try{const result=await runSoundRemoval(buffer,settings,c.signal,setDone);setPreview(URL.createObjectURL(new Blob([result.wav!],{type:'audio/wav'})));}catch(e){if(!c.signal.aborted)setError(e instanceof Error?e.message:String(e));}finally{setWorking(false);}
+ }
+ const position=(e:React.PointerEvent<SVGSVGElement>)=>{const r=e.currentTarget.getBoundingClientRect();return from+Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*span;};
+ return <Dialog modal={false} open onOpenChange={v=>{if(!v&&!busy)onClose();}}><DialogContent ref={restoreWorkspaceWindow} data-window="sound-removal" className="editor-dialog sound-removal-dialog" showCloseButton={!busy}><DialogTitle>¿Qué sonido quieres eliminar?</DialogTitle><DialogDescription>Selecciona una muestra donde se escuche el sonido que quieres quitar. Elige un fragmento sin voz, si es posible.</DialogDescription>
+  <strong>{name}</strong><p>Arrastra sobre la onda o escribe el inicio y el final de la muestra.</p>
+  <svg className="sound-removal-wave" viewBox="0 0 900 140" preserveAspectRatio="none" role="img" aria-label="Onda de audio: selecciona el sonido" onPointerDown={e=>{if(busy||!buffer)return;invalidate();drag.current=position(e);setStart(drag.current);setEnd(drag.current);e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(drag.current===null)return;const at=position(e);setStart(Math.min(drag.current,at));setEnd(Math.max(drag.current,at));}} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}>
+   <path d={wave} stroke="#83bde5" strokeWidth="1"/><rect x={(start-from)/span*900} y="0" width={(end-start)/span*900} height="140" fill="#37b8a8" fillOpacity=".25" stroke="#64e6c5"/>
+   {analysis?.matches.map((m,i)=><rect key={i} x={(m.start-from)/span*900} y="132" width={Math.max(1,(m.end-m.start)/span*900)} height="8" fill="#ffd166"/>)}
+  </svg><div className="sound-removal-fields"><label>Inicio de muestra (s)<input type="number" step=".01" min={from} max={upper} value={start} disabled={busy} onChange={e=>{invalidate();setStart(Number(e.target.value));}}/></label><label>Final de muestra (s)<input type="number" step=".01" min={from} max={upper} value={end} disabled={busy} onChange={e=>{invalidate();setEnd(Number(e.target.value));}}/></label></div>
+  <audio ref={audio} src={url} onTimeUpdate={()=>{if(audio.current&&audio.current.currentTime>=end)audio.current.pause();}}/>
+  <div className="dialog-actions"><button disabled={!valid||busy} onClick={()=>{if(audio.current){audio.current.currentTime=start;void audio.current.play().catch(()=>setError('No se pudo reproducir la muestra.'));}}}>Escuchar muestra</button><button disabled={!valid||busy} onClick={()=>void analyse()}>Analizar sonido</button></div>
+  <label>Coincidencia mínima: {Math.round(threshold*100)} % <input aria-label="Coincidencia mínima" type="range" min=".5" max=".98" step=".01" value={threshold} disabled={busy} onChange={e=>{invalidate();setThreshold(Number(e.target.value));}}/></label>
+  <small>Un porcentaje alto exige sonidos más parecidos; uno bajo detecta más, pero puede afectar otros sonidos.</small>
+  {analysis&&<section className="property-group"><h3>Muestra analizada</h3><p>{analysis.matches.length} tramo(s) con sonido similar, marcados en amarillo.</p>{!analysis.matches.length&&<p role="status">No hay coincidencias con esta sensibilidad. Baja la coincidencia mínima y vuelve a analizar. Si continúas, el audio se conservará sin cambios.</p>}<label><input type="radio" name="sound-scope" checked={scope==='selection'} disabled={busy} onChange={()=>{setScope('selection');setPreview('');}}/> Eliminar sonido de la selección</label><label><input type="radio" name="sound-scope" checked={scope==='all'} disabled={busy} onChange={()=>{setScope('all');setPreview('');}}/> Eliminar el sonido en todo el audio del recurso</label><label>Reducción: {reduction} dB<input aria-label="Reducción del sonido" type="range" min="6" max="60" step="1" value={reduction} disabled={busy} onChange={e=>{setReduction(Number(e.target.value));setPreview('');}}/></label><p className="resource-hint">{reduction===60?'60 dB: máxima eliminación de las frecuencias del sonido detectado. No silencia la pista completa.':'Se atenúan las frecuencias de la muestra sin recortar tiempo.'} Si el sonido se superpone con la voz, la separación puede no ser completa; escucha el resultado antes de aplicar.</p><button disabled={busy} onClick={()=>void listenResult()}>Preparar escucha del resultado</button>{preview&&<audio controls src={preview} aria-label="Resultado del eliminador"/>}</section>}
+  {busy&&<div role="status"><span>{applying?'Aplicando':'Analizando'} · {Math.round((applying?(progress??0):done)*100)} %</span><progress max="1" value={applying?(progress??0):done}/><button onClick={()=>{controller.current?.abort();onCancel();}}>Cancelar procesamiento</button></div>}
+  {error&&<p role="alert">{error}</p>}
+  <div className="dialog-actions"><button disabled={busy} onClick={onClose}>Cancelar</button><button className="resource-done" disabled={!analysis||busy} onClick={()=>void onApply(settings).then(ok=>{if(ok)onClose();else setError('No se pudo aplicar. Consulta el estado del editor y vuelve a intentarlo.');})}>Aplicar eliminación</button></div>
+ </DialogContent></Dialog>;
+}

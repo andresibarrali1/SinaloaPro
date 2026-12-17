@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'tests',testMatch:'mic-denoise.spec.ts',timeout:120000,workers:1,use:{baseURL:'http://127.0.0.1:52973',viewport:{width:1200,height:800}},webServer:{command:'node node_modules/vite/bin/vite.js --config vite.client.config.ts --port 52973 --host 127.0.0.1',url:'http://127.0.0.1:52973'},projects:[{name:'edge',use:{channel:'msedge'}}]});

@@ -104,10 +104,11 @@ export function formatTimecode(time: number, fps: FPS, format: TimecodeFormat = 
   const separator = chosen === 'drop-frame' ? ';' : ':';
   return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}${separator}${frames.toString().padStart(2, '0')}`;
 }
-// Formato corto, para la regla de la línea de tiempo: MM:SS:FF (o MM:SS.mmm en segundos).
+// Regla compacta: omitir solo las horas cero. A partir de una hora conservar HH:MM:SS:FF
+// (o HH:MM:SS.mmm en segundos), igual que el contador principal, sin reiniciar la etiqueta.
 export function formatShortTimecode(time: number, fps: FPS, format: TimecodeFormat = 'non-drop'): string {
   const full = formatTimecode(time, fps, format);
-  return full.slice(3);
+  return full.startsWith('00:') ? full.slice(3) : full;
 }
 // Acepta lo que una persona escribe: `HH:MM:SS:FF`, `HH:MM:SS;FF`, `MM:SS:FF`, `SS.mmm` o segundos sueltos.
 // Devuelve los ticks, o null si no se entiende.

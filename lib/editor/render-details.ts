@@ -5,7 +5,7 @@
 // Todo es lógica pura (sin navegador ni códecs) para poder probarla con casos concretos. Lo único que
 // guarda algo es la medición de velocidad, y lo hace en el almacén local del navegador, nunca en un
 // servidor: los archivos del proyecto no salen del equipo.
-import { MP3_BITRATE, EXPORT_MEMORY_WARN, QUALITY_LABEL, suggestedBitrate, type ExportFormat, type ExportQuality, type ExportSettings } from './export';
+import { audioBitrate, EXPORT_MEMORY_WARN, QUALITY_LABEL, suggestedBitrate, type ExportFormat, type ExportQuality, type ExportSettings } from './export';
 
 /** Peso a partir del cual conviene escribir a disco. Es un umbral de aviso, no un tope: el render no se corta por tamaño. */
 export const RENDER_MEMORY_WARN = EXPORT_MEMORY_WARN;
@@ -26,11 +26,7 @@ export function estimatedRenderBytes(settings: ExportSettings, duration: number,
   const audio = settings.includeAudio
     ? settings.format === 'wav'
       ? sampleRate * 2 * 16
-      : settings.format === 'mp3' ? MP3_BITRATE[settings.quality] : settings.quality === 'draft'
-        ? 96000
-        : settings.quality === 'master'
-          ? 256000
-          : 192000
+      : audioBitrate(settings)
     : 0;
   const video =
     settings.includeVideo && settings.format !== 'wav' && settings.format !== 'mp3'

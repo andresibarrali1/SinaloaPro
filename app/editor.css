@@ -428,11 +428,22 @@
 .voice-recorder h2{display:flex;gap:10px;align-items:center;font-size:21px}.voice-recorder p{color:#aebed0;font-size:12px;line-height:1.6}
 .voice-recorder-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:18px 0}.voice-recorder section{min-width:0}.voice-recorder h3{font-size:16px;margin:0 0 6px}
 .voice-recorder label{display:block;font-size:12px;margin-bottom:14px}.voice-recorder input:not([type=checkbox]),.voice-recorder select{display:block;width:100%;margin-top:7px;background:#141b23;color:#e6edf6;border:1px solid #445264;border-radius:6px;padding:8px}.voice-recorder input[type=range]{padding:0;accent-color:#64b3ff}
-.voice-recorder .voice-filter{display:flex;gap:10px;align-items:flex-start;padding:10px;background:#252f3b;border-radius:8px}.voice-filter input{margin-top:3px;accent-color:#64b3ff}.voice-filter strong,.voice-filter small{display:block}.voice-filter small{font-size:11px;color:#b3c0d2;line-height:1.5;margin-top:4px}
+.voice-recorder .voice-filter{display:flex;gap:10px;align-items:flex-start;padding:10px;background:#252f3b;border-radius:8px}.voice-filter input{flex:0 0 auto;margin-top:3px;accent-color:#64b3ff}.voice-filter strong,.voice-filter small{display:block}.voice-filter small{font-size:11px;color:#b3c0d2;line-height:1.5;margin-top:4px}
 .voice-meter-card{display:flex;align-items:center;flex-direction:column;gap:12px;padding:24px 14px;background:#121921;border:1px solid #344456;border-radius:12px;margin-bottom:16px;color:#75baff}.voice-meter-card output{font:32px monospace;color:#eff5ff}.voice-meter-card meter{width:100%;height:16px;accent-color:#55d8a3}.voice-meter-card small{font-size:11px;color:#bdcad8}.voice-meter-card.is-recording{border-color:#e77d82;color:#ff8a8e}
 .voice-recorder button{border:1px solid #4a5b6e;border-radius:7px;padding:9px 13px;color:#eef6ff;background:#303e4e;cursor:pointer}.voice-recorder button:disabled{opacity:.45;cursor:default}.voice-recorder .voice-primary{background:#2864a0;border-color:#559fe2;display:inline-flex;gap:7px;align-items:center}.voice-recorder .voice-stop{background:#843a43;display:inline-flex;gap:7px;align-items:center}.voice-recorder .voice-pause{background:#6b5320;border-color:#b9964a;display:inline-flex;gap:7px;align-items:center;color:#fff6df}
 .voice-record-actions{display:flex;flex-wrap:wrap;gap:10px}.voice-recorder footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;border-top:1px solid #3b4757;padding-top:16px}.voice-recorder .voice-error{color:#ffb1b1}.voice-discard{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;background:#493035;border-radius:8px}.voice-listen{margin-top:16px;font-size:12px}.voice-listen audio{width:100%;margin-top:10px}
 @media(max-width:680px){.voice-recorder-grid{grid-template-columns:1fr}.editor-dialog.voice-recorder{padding:16px}}
+/* Aislador de voz: el control principal de la limpieza, destacado en las dos grabadoras. */
+.voice-recorder .voice-filter.voice-isolate{background:#1e3a33;border:1px solid #3f7d63;box-shadow:inset 0 0 0 1px rgba(85,216,163,.08)}
+.voice-recorder .voice-filter.voice-isolate input{accent-color:#55d8a3}
+.voice-recorder .voice-filter.voice-isolate strong{color:#b8f0d5}
+.voice-recorder .voice-hint{display:block;margin-top:4px;font-size:11px;line-height:1.5;color:#9fb4c6}
+.screen-recorder .screen-isolate{display:flex;gap:9px;align-items:flex-start;margin:0 0 8px;padding:10px;background:#1e3a33;border:1px solid #3f7d63;border-radius:8px}
+.screen-recorder .screen-isolate input{flex:0 0 auto;width:13px;height:13px;margin-top:3px;accent-color:#55d8a3}
+.screen-recorder .screen-isolate strong,.screen-recorder .screen-isolate small{display:block}
+.screen-recorder .screen-isolate strong{font-size:12px;color:#b8f0d5}
+.screen-recorder .screen-isolate small{margin-top:3px;font-size:11px;line-height:1.5;color:#b9d3c7}
+.screen-recorder .screen-isolate.is-on{box-shadow:0 0 0 1px rgba(85,216,163,.2)}
 
 /* Grabadora de pantalla: misma familia visual que la de voz, más la vista previa y los dos controles de audio. */
 .editor .voice-launch.screen-launch{margin-left:8px;background:#22434f;border-color:#3f7787}
@@ -548,3 +559,10 @@
 .recorder-dock header:focus-visible{outline:2px solid #79c9ff;outline-offset:3px}
 .recorder-dock header button{cursor:pointer}
 .voice-recorder[data-slot="dialog-content"]{z-index:20001}
+
+.active-audio-presets{list-style:none;padding:0;display:grid;gap:10px}.active-audio-presets li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px;background:#19222c;border:1px solid #3c5269;border-radius:9px}.active-audio-presets li span{display:grid;gap:5px}.active-audio-presets small{color:#8bcfff}.active-audio-presets button{flex-shrink:0}
+
+.sound-removal-dialog{width:min(920px,95vw)!important;max-width:920px!important;max-height:90vh;overflow:auto}.sound-removal-wave{width:100%;height:140px;background:#111a22;border:1px solid #456078;border-radius:8px;touch-action:none;cursor:crosshair}.sound-removal-fields{display:flex;gap:20px}.sound-removal-fields label{display:grid;gap:6px}.sound-removal-dialog .property-group>label{display:block;margin:12px 0}.sound-removal-dialog input[type=range]{width:100%;accent-color:#58a9e7}.sound-removal-dialog audio[controls]{display:block;width:100%;margin-top:12px}
+
+/* Stable recording logo: no blinking, including while the recorder is minimized. */
+.titlebar .recording-brand{width:20px;height:20px;flex-shrink:0;object-fit:contain}

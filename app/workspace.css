@@ -1,0 +1,271 @@
+/* Superficies compartidas por el navegador y WebView2. */
+.editor {
+  --base: #0c1119;
+  --panel: #171f2b;
+  --bar: #1c2634;
+  --edge: #303e51;
+  --ink: #e3ebf6;
+  --subtle: #adbed4;
+  --blue: #86c4ff;
+  --active: #214971;
+  --mint: #65dfc1;
+  background: var(--base);
+  color: var(--ink);
+  font: 12px/1.35 "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+  scrollbar-color: #445670 #111824;
+  position: relative;
+}
+.editor :is(button,input,select,[tabindex]):focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
+.workspace-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  flex: none;
+  background: #111924;
+  border-bottom: 1px solid var(--edge);
+}
+.workspace-header .titlebar, .workspace-header .menubar { background: none; border: 0; height: 100%; align-items: center }
+.workspace-header .titlebar { display: contents }
+.titlebar .recording-brand { margin-left: 11px; border-radius: 5px }
+.titlebar strong { font-size: 14px; font-weight: 650; white-space: nowrap; margin-left: -6px; letter-spacing: -.35px }
+.workspace-header .menubar { border-left: 1px solid var(--edge); height: 23px; padding-left: 6px }
+.workspace-header .menu-label { padding: 4px 8px; color: #ccd8e8; border-radius: 5px }
+.workspace-header .menu-label:is(:hover,[data-state=open]) { background: #2b3d52; color: white }
+.project-filename { order: 1; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c0cfe2 }
+.workspace-header .local-label { order: 2; margin: 0 14px 0 3px; color: var(--mint); white-space: nowrap; font-size: 11px }
+.local-label::before { content: ""; display: inline-block; width: 6px; height: 6px; background: currentColor; border-radius: 50%; margin: 0 6px 2px 0 }
+.editor :is(.toolbar,.panel-toolbar,.vegas-toolbar,.bottom-toolbar,.preview-transport) {
+  background: var(--bar);
+  border-color: var(--edge);
+  color: #cfdbeb;
+}
+.editor .toolbar { height: 42px; padding: 4px 10px; gap: 4px }
+.editor :is(.toolbar,.vegas-toolbar,.panel-toolbar,.preview-transport,.bottom-toolbar) .tool {
+  color: #c7d5e7;
+  border-radius: 6px;
+}
+.editor .toolbar .tool { width: 29px; height: 29px }
+.editor .toolbar .tool svg { width: 17px; height: 17px }
+.editor .tool svg { stroke-width: 1.8 }
+.editor :is(.separator,.toolbar-sep) { background: #405067; margin-inline: 5px }
+.editor .toolbar .voice-launch, .editor .panel-toolbar .ai-button {
+  background: #253448;
+  border: 1px solid #3a506b;
+  color: #e1edfd;
+  border-radius: 7px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.editor .toolbar .voice-launch { height: 30px; margin-left: 4px; padding: 4px 10px }
+.toolbar .voice-launch:first-of-type { margin-left: 9px }
+.toolbar .voice-launch svg { color: #ff95aa }
+.toolbar .screen-launch svg, .panel-toolbar .ai-button svg { color: var(--blue) }
+.editor .toolbar .render-button, .editor .empty-library button {
+  background: #276fc8;
+  color: #fff;
+  border: 1px solid #569df1;
+  border-radius: 7px;
+  font-weight: 600;
+  height: 30px;
+  padding: 0 13px;
+  white-space: nowrap;
+}
+.editor .toolbar .render-button:disabled { opacity: .65 }
+.editor :is(.toolbar .render-button,.empty-library button):enabled:hover { background: #337eda }
+.editor :is(.panel-toolbar,.preview-transport,.toolbar,.vegas-toolbar,.bottom-toolbar) :is(.compact-select,select,.search,.range-button),
+.editor .goto-timecode input {
+  background: #111a26 !important;
+  border: 1px solid #3a4b60 !important;
+  color: var(--ink) !important;
+  border-radius: 6px !important;
+  font-family: inherit !important;
+}
+.editor .upper { padding: 5px 5px 0 }
+.editor :is(.media-panel,.preview-panel,.meters) { background: var(--panel); border: 1px solid var(--edge); border-radius: 9px; overflow: hidden }
+.editor .panel-toolbar { height: 34px; padding: 3px 6px; gap: 3px; border-bottom: 1px solid var(--edge) }
+.editor .panel-toolbar .search { min-width: 68px; height: 25px; padding-inline: 7px }
+.editor .panel-toolbar .search::placeholder { color: #a0b2ca }
+.editor .panel-toolbar .ai-button { height: 25px; padding-inline: 6px }
+.editor .splitter { background: var(--base); border: 0; border-radius: 6px }
+.editor .splitter:hover { background: #518ed2 }
+.editor .media-tree { background: #141c27; padding: 5px; border-right: 1px solid var(--edge); overflow: auto }
+.editor .media-tree button { font-size: 12px; gap: 7px; padding: 6px; border-radius: 6px; color: #c1cfe1 }
+.editor .media-tree button svg { fill: none; stroke: #91adce; flex: none }
+.editor .media-tree button.selected svg { stroke: #95ceff }
+.editor .media-grid { min-width: 0; background: #111924; padding: 10px; gap: 8px }
+.editor .media-grid:has(.empty-library) { align-content: center; flex-wrap: nowrap }
+.editor .empty-library {
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 106px;
+  color: var(--subtle);
+  border: 1px dashed #3d5672;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at center,#1b2c43,#141f2d 78%);
+}
+.empty-library > svg { color: var(--blue) }
+.editor .empty-library p { font-size: 14px; font-weight: 600; color: var(--ink) }
+.editor .empty-library button { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px }
+.editor .media-item { background: var(--bar); border-radius: 7px; border: 1px solid var(--edge); overflow: hidden }
+.editor .media-item.missing { border-color: #f78594 }
+.editor .panel-tabs { background: #111924 !important; border-top: 1px solid var(--edge); height: 30px !important; overflow-x: auto; scrollbar-width: thin }
+.editor .panel-tabs [data-slot=tabs-trigger] {
+  color: var(--subtle) !important;
+  border-right: 0 !important;
+  border-top: 2px solid transparent !important;
+  font: 500 11px "Segoe UI",sans-serif;
+  padding: 4px 6px;
+  height: 100%;
+}
+.editor .panel-tabs [data-state=active] { color: #dff1ff !important; background: #21354e !important; border-top-color: #6bb7ff !important }
+.editor .catalog { background: #141d29; color: #d8e4f4 }
+.editor .catalog:not(.audio-preset-panel) button { border-radius: 6px; border-color: #40526a; background-color: #243146 }
+.editor :is(.preview-meta,.media-meta) { background: #182230; color: var(--subtle); border-color: var(--edge); padding-inline: 9px }
+.editor .monitor { background: #090e15 }
+.editor .preview-transport > span { font-family: Consolas,monospace; color: #a9d7ff }
+.editor .meters { color: #d1dded }
+.editor .meters .meter-note { color: #9eb3cd }
+.editor .meters .clip-light:not(.lit) { background: #163634; color: var(--mint); border-color: #27554f; border-radius: 4px }
+
+/* Las medidas de la regla y las pistas proceden del editor. */
+.editor .vegas-toolbar { padding: 3px 7px; background: #172231; border-block: 1px solid var(--edge) }
+.editor .vegas-toolbar .tool-menu { background: var(--panel); border: 1px solid #465f7e; border-radius: 8px; box-shadow: 0 12px 30px #0008 }
+.editor .vegas-toolbar .tool-menu button { color: var(--ink); border-radius: 4px }
+.editor .timeline-section, .editor .timeline-scroll, .editor .timeline-content { background-color: var(--base) }
+.editor .timeline-side { background: #141d29; border-color: #0a0e15 }
+.editor .big-timecode {
+  justify-content: center;
+  background: #101c2b;
+  color: #9cd3ff;
+  font: 600 23px Consolas,monospace;
+  letter-spacing: 0;
+  border-color: #344860;
+}
+.editor .ruler {
+  background-color: #1c2939;
+  background-image: repeating-linear-gradient(to right,#51637a 0 1px,transparent 1px 7px);
+  border-color: #3c4d63;
+}
+.editor .ruler-tick { color: #c4d2e7; border-color: #7791b2; font: 11px Consolas,monospace; padding-left: 4px }
+.editor .track-header { border-left-color: #26476c; background: #1b2737; border-bottom-color: #0b111a; box-shadow: inset 3px 0 #6ab4ff }
+.editor .track-header.audio { border-left-color: #20554e; background: #192c31; box-shadow: inset 3px 0 #52d5b5 }
+.editor .track-label { padding-left: 3px }
+.editor .track-label > svg { color: var(--blue) }
+.editor .audio .track-label > svg { color: var(--mint) }
+.editor .track-label button { border-radius: 4px; font-family: inherit }
+.editor .track-label button[title^="Propiedades"] { font-size: 12px; font-weight: 600 }
+.editor .track-label button[aria-pressed] { border-radius: 5px; width: 19px; height: 18px; border-color: #516580; color: #d7e5f6; background: #28374a }
+.editor .track-label button.lit-mute { color: #fff; background: #b73753; border-color: #fe8998 }
+.editor .track-label button.lit-solo { color: #231803; background: #ffd27a; border-color: #ffe199 }
+.editor .track-video-buttons button { background: #25374b; border-color: #40536d; color: #ccdcf0; border-radius: 4px }
+.editor .track-level, .editor .pan-label { color: #bccde2 }
+.editor #track-headers .track-header.selected { background: #254369; outline-color: #80bdff; box-shadow: inset 3px 0 #90caff }
+.editor #track-headers .track-header.selected.audio { background: #20514c; outline-color: var(--mint); box-shadow: inset 3px 0 var(--mint) }
+.editor .track-lane {
+  background-color: #131c28;
+  background-image: linear-gradient(to right,#2b394b 1px,transparent 1px);
+  border-bottom: 1px solid #334155;
+}
+.editor .track-lane.audio { background-color: #111f25 }
+.editor .track-lane.selected { background-color: #1c3048 }
+.editor .track-lane.audio.selected { background-color: #183435 }
+.editor .track-lane.drop-target { background-color: #254a64; outline: 2px dashed var(--blue); outline-offset: -2px }
+.editor .timeline-event { background: #264f82; color: #eef6ff; border-radius: 6px; border-color: #4f8cc8 }
+.editor .timeline-event.audio { background: #18584f; border-color: #368f81; color: #91f4da }
+.editor .event-title { background: #1e4067; border-color: #173553; color: #eef6ff; font: 500 11px "Segoe UI",sans-serif }
+.editor .audio .event-title { background: #17443f; border-color: #102e2b }
+.editor .timeline-event.selected { outline: 2px solid #ffce73; outline-offset: -2px }
+.editor .timeline-event.selected .event-title { color: #ffdf98 }
+.editor .playhead { background: #ff797a; box-shadow: 1px 0 #14090aaa }
+.editor .playhead:not(.dragging) i { background: #ff797a }
+.editor .timeline-scrollbar, .editor .goto-timecode, .editor .add-track { background: #141e2c; border-color: var(--edge) }
+.editor .timeline-scrollbar button { background: #26374b; border-radius: 4px; color: var(--subtle) }
+.editor .timeline-scrollbar input[type=range] { background: #0d141e; border-radius: 6px }
+.editor .timeline-scrollbar input[type=range]::-webkit-slider-thumb { background: #485e78; border-color: #5a718b; border-radius: 5px; height: 10px }
+.editor .timeline-scrollbar input[type=range]::-moz-range-thumb { background: #485e78; border-color: #5a718b; border-radius: 5px; height: 10px }
+.editor .goto-timecode input { font-family: Consolas,monospace !important }
+.editor .add-track button { color: #add6ff; border-radius: 4px }
+.editor .bottom-toolbar { background: #182332; font-size: 11px }
+.editor .bottom-toolbar .button-row button { border-radius: 4px }
+.editor .statusbar { background: #0f1722; border-color: #2d3e54; color: #aec0d7; font-size: 11px; padding-inline: 10px }
+.editor :is(.toolbar,.vegas-toolbar,.panel-toolbar,.bottom-toolbar,.preview-transport,.media-tree,.add-track,.track-video-buttons,.track-label,.panel-tabs) button:enabled:hover,
+.editor .media-grid .media-item:hover { background-color: #30445d; color: white; border-color: #4f7196 }
+.editor :is(.toolbar,.vegas-toolbar,.panel-toolbar,.bottom-toolbar,.preview-transport,.track-video-buttons) button.active,
+.editor .media-tree button.selected, .editor .media-grid .media-item.selected {
+  color: #e4f4ff; background: var(--active); border-color: #578dc8;
+}
+@media (max-width: 1250px) {
+  .editor .toolbar { gap: 2px; padding-inline: 5px }
+  .editor .toolbar .tool { width: 24px }
+  .editor .toolbar .voice-launch { padding-inline: 6px; margin-left: 2px; gap: 4px; font-size: 11px }
+  .editor .panel-tabs [data-slot=tabs-trigger] { padding-inline: 4px; font-size: 10px }
+  .editor .media-tree button { font-size: 11px; gap: 4px; padding-inline: 3px }
+  .editor .panel-toolbar { overflow-x: auto; scrollbar-width: thin }
+  .workspace-header .local-label { display: none }
+}
+@media (max-width: 1050px) {
+  .editor .toolbar .voice-launch { width: 29px; justify-content: center; font-size: 0; gap: 0 }
+  .editor .toolbar .voice-launch svg { flex-shrink: 0 }
+  .editor .toolbar { height: 35px }
+  .workspace-header .menu-label { padding-inline: 6px }
+}
+@media (max-height: 700px) {
+  .editor .media-tree button { padding-block: 4px }
+  .editor .empty-library { gap: 3px }
+  .editor .empty-library > svg { display: none }
+}
+.editor .media-panel { container-type: inline-size }
+.editor .media-panel .panel-toolbar { overflow-x: auto; scrollbar-width: thin }
+.editor .panel-tabs { justify-content: flex-start !important; overflow-y: hidden }
+.editor .panel-tabs [data-slot=tabs-trigger] { padding-inline: 5px; flex: 1 0 auto }
+.editor .tab-short { display: none }
+@container (max-width: 645px) {
+  .editor .tab-short { display: inline }
+  .editor .tab-full { display: none }
+  .editor .media-panel .meta { display: none }
+}
+@container (max-width: 530px) {
+  .editor .media-panel .ai-button { font-size: 0; gap: 0; width: 26px; flex: none }
+  .editor .media-panel .search { flex: 1 }
+  .editor .media-tree { width: 123px }
+  .editor .panel-tabs [data-slot=tabs-trigger] { padding-inline: 3px; font-size: 11px }
+}
+.editor .vegas-toolbar .goto-timecode { margin-left: auto; background: none; border: 0; padding: 0 4px; color: var(--subtle) }
+.editor .goto-timecode .field { margin: 0; gap: 7px }
+.editor .goto-timecode input { height: 24px; width: 110px; font-size: 12px; text-align: center }
+.editor .goto-timecode input::placeholder { color: #9cb5d3 }
+.editor .add-track { height: 18px; padding: 0 5px; display: flex; align-items: center }
+.editor .add-track button { flex: 1; justify-content: center; font-size: 11px; padding-block: 0 }
+.workspace-zoom { display: flex; align-items: center; gap: 4px; margin-left: auto }
+.workspace-zoom .compact-slider { width: 100px }
+.editor .bottom-toolbar .range-button[aria-pressed=true] { color: #d3f7ec !important; background: #1a554d !important; border-color: #429682 !important }
+@media(max-width: 1100px) {
+  .editor .bottom-toolbar .range-value { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .editor .bottom-toolbar { column-gap: 1px }
+  .editor .workspace-zoom .compact-slider { width: 68px }
+}
+@media(max-height: 700px) {
+
+  .editor .preview-meta { padding-block: 1px }
+  .editor .meters { gap: 3px }
+}
+.editor .timeline-event.audio .audio-wave {
+  --wave-fill: #7ee2ca;
+  --wave-edge: #a2f3de;
+  --wave-center: #113c3a;
+}
+.editor .track-header[data-tight=true] { padding-block: 1px; overflow: hidden }
+.editor .track-header[data-tight=true] .track-level { margin-top: 0; height: 14px }
+.editor .track-header[data-tight=true] .track-video-buttons { padding-block: 0 }
+.editor .track-header[data-tight=true] .pan-label { margin-top: 1px }
+.editor .vegas-toolbar .goto-timecode .field { justify-content: flex-end; width: auto }
+.editor .vegas-toolbar .goto-timecode .field > span { flex: none; width: auto; font-size: 11px }
+.editor .bottom-toolbar .workspace-zoom .compact-slider { flex: none }
+@media(max-width: 1100px) {
+  .editor .bottom-toolbar .range-group { order: 1 }
+  .editor .bottom-toolbar .range-group .range-value { max-width: 148px }
+}

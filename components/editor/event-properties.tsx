@@ -19,7 +19,7 @@ import { Tabs,TabsContent,TabsList,TabsTrigger } from '@/components/ui/tabs';
 import { Check,Field } from './controls';
 import { EVENT_SWITCH_NOTE, Event, Media, Project, RESAMPLE_LABEL, RESAMPLE_MODES, ResampleMode, seconds } from '@/lib/editor/project';
 
-export function EventProperties({project,event,media,onChange,onSpeed,onSwitch,onResample,onAccept,onCancel,timing,framing,color,selectionActions}:{timing?:ReactNode;framing?:ReactNode;color?:ReactNode;selectionActions?:ReactNode;project:Project;event:Event;media?:Media;onChange:(change:Partial<Event>)=>void;onSpeed?:(speed:number)=>void;onSwitch?:(key:'muted'|'locked'|'loop'|'maintainAspect'|'reduceFlicker'|'conform'|'reversed',value:boolean)=>void;onResample?:(mode:ResampleMode)=>void;onAccept:()=>void;onCancel:()=>void}){
+export function EventProperties({project,event,media,onChange,onSpeed,onSwitch,onResample,onAccept,onCancel,timing,framing,color,selectionActions,audioPresets}:{audioPresets?:ReactNode;timing?:ReactNode;framing?:ReactNode;color?:ReactNode;selectionActions?:ReactNode;project:Project;event:Event;media?:Media;onChange:(change:Partial<Event>)=>void;onSpeed?:(speed:number)=>void;onSwitch?:(key:'muted'|'locked'|'loop'|'maintainAspect'|'reduceFlicker'|'conform'|'reversed',value:boolean)=>void;onResample?:(mode:ResampleMode)=>void;onAccept:()=>void;onCancel:()=>void}){
  const [showNotes,setShowNotes]=useState(false);
  const fps=project.fps.num/project.fps.den;
  // «Nombre de toma activa»: en VEGAS es el nombre de la toma que suena en el evento. Aquí el evento tiene una
@@ -36,7 +36,7 @@ export function EventProperties({project,event,media,onChange,onSpeed,onSwitch,o
  return <div className="resource-inspector">
   <div className="resource-heading"><span className="resource-kind">{event.kind==='text'?'Texto / subtítulo':event.kind==='audio'?'Audio':event.kind==='color'?'Generador':'Vídeo / imagen'}</span><strong>{event.name}</strong><span>{seconds(event.duration).toFixed(2)} s</span></div>
   <Tabs defaultValue="video" className="resource-tabs">
-   <TabsList className="resource-nav"><TabsTrigger value="video">General</TabsTrigger>{timing&&<TabsTrigger value="timing">Tiempo y efectos</TabsTrigger>}{event.kind!=='audio'&&framing&&<TabsTrigger value="framing">Encuadre</TabsTrigger>}{event.kind!=='audio'&&color&&<TabsTrigger value="color">Color y contenido</TabsTrigger>}<TabsTrigger value="media">Archivo</TabsTrigger></TabsList>
+   <TabsList className="resource-nav"><TabsTrigger value="video">General</TabsTrigger>{timing&&<TabsTrigger value="timing">Tiempo y efectos</TabsTrigger>}{event.kind!=='audio'&&framing&&<TabsTrigger value="framing">Encuadre</TabsTrigger>}{event.kind!=='audio'&&color&&<TabsTrigger value="color">Color y contenido</TabsTrigger>}{event.kind==='audio'&&audioPresets&&<TabsTrigger value="audio-presets">Presets de audio</TabsTrigger>}<TabsTrigger value="media">Archivo</TabsTrigger></TabsList>
    <TabsContent value="video" className="property-tab">
     <label className="field"><span>Nombre del recurso</span><input value={takeName} aria-label="Nombre del recurso" onChange={e=>onChange({name:e.target.value})}/></label>
     <section className="property-group">
@@ -62,6 +62,7 @@ export function EventProperties({project,event,media,onChange,onSpeed,onSwitch,o
      </details>
     </section>
    </TabsContent>
+   {event.kind==='audio'&&audioPresets&&<TabsContent value="audio-presets" className="property-tab">{audioPresets}</TabsContent>}
    {timing&&<TabsContent value="timing" className="property-tab resource-extra"><p className="resource-hint">Ajusta la duración, los fundidos y los efectos del recurso.</p>{timing}{selectionActions}</TabsContent>}
    {framing&&event.kind!=='audio'&&<TabsContent value="framing" className="property-tab resource-extra"><p className="resource-hint">Cambia el tamaño, la posición y la transparencia en el fotograma.</p>{framing}</TabsContent>}
    {color&&event.kind!=='audio'&&<TabsContent value="color" className="property-tab resource-extra">{color}</TabsContent>}

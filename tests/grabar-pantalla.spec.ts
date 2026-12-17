@@ -62,7 +62,7 @@ async function arrancar(page: Page) {
 test('grabar pantalla mezcla micrófono y escritorio y la toma entra en la línea de tiempo', async ({ page }) => {
   await capturaFalsa(page);
   await arrancar(page);
-  const boton = page.locator('.screen-launch');
+  const boton = page.getByRole('button', { name: 'Grabar pantalla', exact: true });
   await expect(boton).toHaveText(/Grabar pantalla/);
   await boton.click();
 
@@ -89,17 +89,25 @@ test('grabar pantalla mezcla micrófono y escritorio y la toma entra en la líne
   await expect(dialogo.locator('.screen-quality')).toContainText('640×360');
   await expect(dialogo.locator('.screen-quality')).toContainText('60 fps');
 
-  // Filtros del micrófono: están todos activos y se pueden quitar y volver a poner.
+  // Filtros del micrófono: el aislador de voz está activo y los filtros de apoyo se pueden quitar y volver a poner.
   const filtros = dialogo.locator('.screen-filters-toggle');
   await filtros.click();
   const respiraciones = dialogo.getByRole('checkbox', { name: 'Quitar respiraciones' });
-  await expect(dialogo.getByRole('checkbox', { name: 'Quitar ruido de fondo' })).toBeChecked();
+  await expect(dialogo.getByRole('checkbox', { name: /Solo mi voz/ })).toBeChecked();
   await expect(respiraciones).toBeChecked();
   await expect(dialogo.locator('.screen-filter-count')).toHaveText('4');
   await respiraciones.uncheck();
   await expect(dialogo.locator('.screen-filter-count')).toHaveText('3');
   await expect(dialogo.locator('.screen-mic-note')).toHaveCount(0);
   await respiraciones.check();
+  await expect(dialogo.locator('.screen-filter-count')).toHaveText('4');
+  // El aislador es un check independiente: al quitarlo desaparece su umbral y la cadena en vivo se rearma.
+  const aislador = dialogo.getByRole('checkbox', { name: /Solo mi voz/ });
+  await aislador.uncheck();
+  await expect(dialogo.locator('.screen-threshold')).toHaveCount(0);
+  await expect(dialogo.locator('.screen-filter-count')).toHaveText('3');
+  await aislador.check();
+  await expect(dialogo.locator('.screen-threshold')).toHaveCount(1);
   await expect(dialogo.locator('.screen-filter-count')).toHaveText('4');
 
   // Volumen al 50 % del micrófono con el deslizador.
@@ -126,7 +134,7 @@ test('grabar pantalla mezcla micrófono y escritorio y la toma entra en la líne
 
   await dialogo.getByRole('button', { name: 'Grabar', exact: true }).click();
   await expect(dialogo.getByText('Grabando', { exact: true })).toBeVisible();
-  await expect(dialogo.getByRole('checkbox', { name: 'Quitar ruido de fondo' })).toBeDisabled();
+  await expect(dialogo.getByRole('checkbox', { name: /Solo mi voz/ })).toBeDisabled();
   await page.waitForTimeout(1600);
   await dialogo.getByRole('button', { name: 'Detener grabación' }).click();
 
@@ -144,7 +152,7 @@ test('grabar pantalla mezcla micrófono y escritorio y la toma entra en la líne
 test('lo grabado sigue disponible después de recargar y se reproduce', async ({ page }) => {
   await capturaFalsa(page);
   await arrancar(page);
-  await page.locator('.screen-launch').click();
+  await page.getByRole('button', { name: 'Grabar pantalla', exact: true }).click();
   const dialogo = page.getByRole('dialog');
   await dialogo.getByRole('button', { name: 'Elegir pantalla o ventana' }).click();
   await expect(dialogo.locator('.screen-audio-row button').nth(0)).toBeEnabled({ timeout: 20000 });
@@ -171,7 +179,7 @@ test('lo grabado sigue disponible después de recargar y se reproduce', async ({
 test('pausar la grabación de pantalla no cuenta el tiempo en pausa', async ({ page }) => {
   await capturaFalsa(page);
   await arrancar(page);
-  await page.locator('.screen-launch').click();
+  await page.getByRole('button', { name: 'Grabar pantalla', exact: true }).click();
   const dialogo = page.getByRole('dialog');
   await dialogo.getByRole('button', { name: 'Elegir pantalla o ventana' }).click();
   await expect(dialogo.locator('.screen-audio-row button').nth(0)).toBeEnabled({ timeout: 20000 });
@@ -206,7 +214,7 @@ test('pausar la grabación de pantalla no cuenta el tiempo en pausa', async ({ p
 test('si se cancela el selector de pantalla se avisa y se puede reintentar', async ({ page }) => {
   await capturaFalsa(page, { cancelar: true });
   await arrancar(page);
-  await page.locator('.screen-launch').click();
+  await page.getByRole('button', { name: 'Grabar pantalla', exact: true }).click();
   const dialogo = page.getByRole('dialog');
   await dialogo.getByRole('button', { name: 'Elegir pantalla o ventana' }).click();
   await expect(dialogo.getByRole('alert')).toContainText('Se canceló la selección de pantalla');
@@ -219,7 +227,7 @@ test('si se cancela el selector de pantalla se avisa y se puede reintentar', asy
 test('recuerda calidad, micrófono, volúmenes, silencios y filtros para la próxima vez', async ({ page }) => {
   await capturaFalsa(page);
   await arrancar(page);
-  await page.locator('.screen-launch').click();
+  await page.getByRole('button', { name: 'Grabar pantalla', exact: true }).click();
   let dialogo = page.getByRole('dialog');
   // Calidad antes de elegir la fuente (después queda bloqueada, como la propia captura).
   await dialogo.getByLabel('Fotogramas por segundo').selectOption('30');
@@ -243,7 +251,7 @@ test('recuerda calidad, micrófono, volúmenes, silencios y filtros para la pró
   // Al recargar y abrir otra vez, todo sigue como se dejó.
   await page.reload();
   await expect(page.locator('.vegas-toolbar')).toBeVisible({ timeout: 30000 });
-  await page.locator('.screen-launch').click();
+  await page.getByRole('button', { name: 'Grabar pantalla', exact: true }).click();
   dialogo = page.getByRole('dialog');
   await expect(dialogo.getByLabel('Fotogramas por segundo')).toHaveValue('30');
   await expect(dialogo.locator('.screen-fields.quality select').nth(1)).toHaveValue('1080p');

@@ -364,29 +364,6 @@ test('importa un EDL CMX 3600 con sus pistas y eventos',async({page})=>{
  await clip.click();
  await expect(page.locator('.timeline-event.audio.group-member')).toHaveCount(1);
 });
-test('un .veg se analiza: se muestran sus datos reales y se dice qué no se puede reconstruir',async({page})=>{
- await page.locator('input[type=file]').nth(1).setInputFiles(fixture('vegas-real.veg'));
- const report=page.locator('.veg-report');
- await expect(report).toBeVisible({timeout:30000});
- await expect(report).toContainText('292.767');
- await expect(report).toContainText('29.97');
- await expect(report).toContainText('1920×1080');
- await expect(report).toContainText('Apps.mp4');
- await expect(report).toContainText('Sunlight_on_Still_Water.mp3');
- await expect(report).toContainText('ADOBE GRATIS');
- await expect(report).toContainText('no se importa');
- await page.getByRole('button',{name:'Importar los medios referenciados'}).click();
- await expect(page.locator('.media-item')).toHaveCount(4);
- await expect(page.locator('.media-item.missing')).toHaveCount(4);
- await expect(page.getByRole('status').first()).toContainText('referencias');
-});
-test('un .veg que solo imita la firma se analiza y avisa, sin inventar datos',async({page})=>{
- await page.locator('input[type=file]').nth(1).setInputFiles(fixture('proyecto-ejemplo.veg'));
- const report=page.locator('.veg-report');
- await expect(report).toBeVisible();
- await expect(report).toContainText('tamaño incoherente');
- await expect(report).toContainText('No se pudo recorrer');
-});
 // Cabeceras CORS para las respuestas simuladas de las APIs.
 const CORS={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
 async function mockGroq(page:import('@playwright/test').Page,payload:unknown){

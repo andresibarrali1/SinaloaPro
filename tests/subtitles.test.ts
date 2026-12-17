@@ -3,12 +3,29 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createCanvas} from '@napi-rs/canvas';
+import {STUDIO_CAPTIONS} from '../lib/editor/text-presets';
 import {compose} from '../lib/editor/compositor';
 import {MediaLibrary} from '../lib/editor/media';
 import {newEvent,newProject,ticks} from '../lib/editor/project';
 import {SUBTITLE_STYLE,addSubtitles,looksLikeSrt,srtDuration,subtitleEvents} from '../lib/editor/subtitles';
 
 const factory=(width:number,height:number)=>createCanvas(width,height) as unknown as HTMLCanvasElement;
+test('seis subtítulos premium distintos conservan texto y tiempos en el render',async()=>{
+ const frames=new Set<string>();
+ for(const {id} of STUDIO_CAPTIONS){
+  const p=newProject();
+  p.width=1280;p.height=720;
+  const [e]=subtitleEvents(p,cues,undefined,id);
+  assert.equal(e.text,cues[0].text);
+  assert.equal(e.duration,ticks(1.2));
+  assert.equal(e.anchor,'bottom-center');
+  p.events.push(e);
+  const canvas=factory(640,360);
+  await compose(canvas,p,new MediaLibrary(),ticks(.7),{createCanvas:factory});
+  frames.add(canvas.toDataURL());
+ }
+ assert.equal(frames.size,6);
+});
 const cues=[{start:0,end:1.2,text:'Hola, esto es un subtítulo de prueba'},{start:1.4,end:2.8,text:'Y esta es la segunda línea'}];
 
 test('frases a eventos: se crea la pista «Subtítulos» delante, con los tiempos y el estilo legible',()=>{

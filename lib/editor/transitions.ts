@@ -23,6 +23,7 @@ export const TRANSITION_KINDS: TransitionKind[] = [
   'squeeze-from-left', 'squeeze-from-right', 'squeeze-from-top', 'squeeze-from-bottom',
   'zoom-in', 'zoom-out',
   'spiral', 'spiral-out', 'page-peel', 'punch-zoom', 'spin-pop', 'whip-right', 'flash-white',
+  'silk-wave', 'prism-iris', 'pixel-bloom', 'cascade', 'aurora-sweep', 'vinyl-spin',
   'zoom-blur', 'flip-3d', 'whip-left', 'diagonal-wipe', 'split-open', 'glitch-slices', 'light-leak', 'film-burn', 'flash-black',
 ];
 export const TRANSITION_LABEL: Record<TransitionKind, string> = {
@@ -45,6 +46,8 @@ export const TRANSITION_LABEL: Record<TransitionKind, string> = {
   'spiral': 'Remolino', 'spiral-out': 'Espiral exterior',
   'punch-zoom':'Zoom con rebote', 'spin-pop':'Giro rápido', 'whip-right':'Barrido rápido lateral', 'flash-white':'Destello blanco',
   'page-peel': 'Despegado de página',
+  'silk-wave':'Ola de seda', 'prism-iris':'Diafragma de cristal', 'pixel-bloom':'Mosaico radial',
+  'cascade':'Cascada de paneles', 'aurora-sweep':'Aurora boreal', 'vinyl-spin':'Disco de vinilo',
   'zoom-blur': 'Zoom con desenfoque', 'flip-3d': 'Giro 3D', 'whip-left': 'Barrido rápido a la izquierda',
   'diagonal-wipe': 'Barrido diagonal suave', 'split-open': 'Apertura central', 'glitch-slices': 'Glitch digital',
   'light-leak': 'Fuga de luz', 'film-burn': 'Quemado de película', 'flash-black': 'Destello negro',
@@ -63,6 +66,7 @@ export const TRANSITION_GROUP: Record<TransitionKind, string> = {
   'spiral': 'Barridos', 'spiral-out': 'Barridos',
   'punch-zoom':'Dinámicas', 'spin-pop':'Dinámicas', 'whip-right':'Dinámicas', 'flash-white':'Dinámicas',
   'page-peel': 'Página',
+  'silk-wave':'Premium', 'prism-iris':'Premium', 'pixel-bloom':'Premium', 'cascade':'Premium', 'aurora-sweep':'Premium', 'vinyl-spin':'Premium',
   'zoom-blur':'Premium', 'flip-3d':'Premium', 'whip-left':'Premium', 'diagonal-wipe':'Premium', 'split-open':'Premium',
   'glitch-slices':'Premium', 'light-leak':'Premium', 'film-burn':'Premium', 'flash-black':'Premium',
 };
@@ -87,6 +91,12 @@ export const TRANSITION_NOTE: Partial<Record<TransitionKind, string>> = {
   'wipe-out-right': 'Como la transición es la entrada del evento, el barrido de salida equivale al de entrada por el lado contrario: el clip anterior se retira hacia la derecha y el entrante aparece por la izquierda.',
   'wipe-out-top': 'Como la transición es la entrada del evento, el barrido de salida equivale al de entrada por el lado contrario: el clip anterior se retira hacia arriba y el entrante aparece por abajo.',
   'wipe-out-bottom': 'Como la transición es la entrada del evento, el barrido de salida equivale al de entrada por el lado contrario: el clip anterior se retira hacia abajo y el entrante aparece por arriba.',
+  'silk-wave':'Una ola de doble curva recorre la imagen desde abajo con un fino reflejo de luz.',
+  'prism-iris':'Un hexágono giratorio abre el plano desde el centro con un borde de cristal.',
+  'pixel-bloom':'Pequeñas baldosas crecen desde el centro hacia las esquinas en una onda expansiva.',
+  'cascade':'Paneles verticales descienden con un retardo progresivo y frenan al llegar al borde.',
+  'aurora-sweep':'Un frente diagonal de luz turquesa y violeta mezcla los planos suavemente.',
+  'vinyl-spin':'Anillos concéntricos giran a destiempo y descubren el plano en sentido horario.',
   'zoom-blur': 'Acerca el clip entrante desde algo más pequeño mientras el desenfoque se cierra: el «zoom con desenfoque» de los montajes de ritmo rápido. Usa el filtro de Canvas cuando el motor lo admite.',
   'flip-3d': 'Giro en perspectiva aproximado con una escala horizontal: el clip se abre como una tarjeta, sin la iluminación del giro real.',
   'whip-left': 'El hermano hacia la izquierda del barrido rápido: entra con un desplazamiento lateral y la curva de suavizado de las dinámicas.',
@@ -217,6 +227,82 @@ export function maskTransition(layer: HTMLCanvasElement, kind: TransitionKind, p
   if (!ctx) return;
   const p = Math.max(0, Math.min(1, progress));
   const erase = eraser(ctx);
+  const ease = (t:number) => { const v=Math.max(0,Math.min(1,t)); return v*v*(3-2*v); };
+  const t=ease(p), w=width, h=height, radius=Math.hypot(w,h)/2;
+  if (kind === 'aurora-sweep') {
+    // Proyección sobre la diagonal, con margen para que el halo salga del cuadro.
+    const x=(1.7*t-.25)*w, d=.2*w, dy=d*.2*w/h, k=1/(1+(dy/d)**2);
+    ctx.save();
+    const g=ctx.createLinearGradient(x,0,x+d*k,dy*k);
+    g.addColorStop(0,'#000'); g.addColorStop(1,'#0000');
+    ctx.globalCompositeOperation='destination-in'; ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+    const glow=ctx.createLinearGradient(x-d*k,-dy*k,x+d*k,dy*k);
+    glow.addColorStop(0,'#805aff00'); glow.addColorStop(.36,'#965aff88');
+    glow.addColorStop(.56,'#64ffeec0'); glow.addColorStop(1,'#64ffee00');
+    ctx.globalCompositeOperation='source-atop'; ctx.fillStyle=glow; ctx.fillRect(0,0,w,h);
+    ctx.restore(); return;
+  }
+  if (kind === 'cascade' || kind === 'pixel-bloom') {
+    const cols=kind==='cascade'?9:Math.max(5,Math.round(12*w/radius));
+    const rows=kind==='cascade'?1:Math.max(5,Math.round(12*h/radius));
+    eraseOutside(ctx,w,h,()=>{
+      for(let i=0;i<cols;i++) for(let j=0;j<rows;j++){
+        const x=Math.round(i*w/cols), y=Math.round(j*h/rows);
+        const a=Math.round((i+1)*w/cols)-x, b=Math.round((j+1)*h/rows)-y;
+        if(kind==='cascade') ctx.rect(x,y,a,b*ease(1.8*p-.8*i/(cols-1)));
+        else {
+          const delay=Math.hypot(x+a/2-w/2,y+b/2-h/2)/radius;
+          const s=ease(3*p-2*delay);
+          ctx.rect(x+a*(1-s)/2,y+b*(1-s)/2,a*s,b*s);
+        }
+      }
+    });
+    return;
+  }
+  if (kind === 'vinyl-spin') {
+    eraseOutside(ctx,w,h,()=>{
+      const rings=7;
+      let filled=0;
+      for(let i=0;i<rings;i++){
+        const a=i*radius/rings,b=(i+1)*radius/rings;
+        const start=-Math.PI/2+i*.32, end=start+Math.PI*2*ease(1.45*p-.45*i/(rings-1));
+        if(start===end)continue;
+        if(end-start>=2*Math.PI-1e-6){filled=b;continue;}
+        ctx.moveTo(w/2+Math.cos(start)*b,h/2+Math.sin(start)*b);
+        ctx.arc(w/2,h/2,b,start,end);
+        if(a>0)ctx.arc(w/2,h/2,a,end,start,true);
+        else ctx.lineTo(w/2,h/2);
+        ctx.closePath();
+      }
+      if(filled>0){
+        ctx.moveTo(w/2+filled,h/2);
+        ctx.arc(w/2,h/2,filled,0,2*Math.PI);
+        ctx.closePath();
+      }
+    });
+    return;
+  }
+  if (kind === 'silk-wave' || kind === 'prism-iris') {
+    const contour=()=>{
+      if(kind==='silk-wave'){
+        const y=h*(1-t), lift=h*.22*Math.sin(Math.PI*t);
+        ctx.moveTo(0,y); ctx.bezierCurveTo(.38*w,y-lift,.62*w,y+lift,w,y);
+        ctx.lineTo(w,h); ctx.lineTo(0,h);
+      }else{
+        for(let i=0;i<6;i++){
+          const angle=i*Math.PI/3+(1-t)*1.3, r=radius*1.16*t;
+          const x=w/2+r*Math.cos(angle), y=h/2+r*Math.sin(angle);
+          if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+        }
+      }
+      ctx.closePath();
+    };
+    eraseOutside(ctx,w,h,contour);
+    ctx.save(); ctx.beginPath(); contour();
+    ctx.globalCompositeOperation='source-atop'; ctx.globalAlpha=Math.sin(Math.PI*p);
+    ctx.lineWidth=radius*.014;ctx.strokeStyle='#e2fbff';ctx.shadowColor='#53cbff';ctx.shadowBlur=radius*.035;
+    ctx.stroke();ctx.restore();return;
+  }
   if (kind === 'gradient-wipe') { gradientErase(ctx, p, width, height); return; }
   if (kind === 'wipe-from-left') { erase(p * width, 0, width - p * width, height); return; }
   if (kind === 'wipe-from-right') { erase(0, 0, width - p * width, height); return; }

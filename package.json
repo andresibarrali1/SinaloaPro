@@ -19,8 +19,7 @@
     "test:perf": "playwright test --config=playwright.perf.config.ts",
     "capture:ui": "playwright test --config=playwright.screens.config.ts --project=chrome",
     "fixtures": "node scripts/generate-fixtures.mjs",
-    "serve": "node scripts/start-production.mjs",
-    "bridge": "node scripts/veg-bridge-server.mjs"
+    "serve": "node scripts/start-production.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

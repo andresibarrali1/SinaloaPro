@@ -6,7 +6,8 @@
 // Todo se calcula en el equipo: la ventana no sube nada a ningún servidor. El diagnóstico y el peso son
 // estimaciones basadas en los ajustes, no una promesa del codificador; el tiempo se apoya en el último
 // render medido aquí y, mientras no haya ninguno, se dice que todavía no se sabe.
-import { useState } from 'react';
+import {RenderLibrary,audioDescription} from './render-library';
+import { useState,useRef,useEffect } from 'react';
 import {openEditorWindow} from '@/lib/editor/window-session';
 import { AlertTriangle, CheckCircle2, Copy, Download, Film, Info, Magnet, Music, Plus, Save, Trash2, XCircle } from 'lucide-react';
 import { Check, Choice, Field } from './controls';
@@ -27,6 +28,7 @@ import {
 import { RENDER_PRESETS, loadSavedPresets, presetFromSettings, removeSavedPreset, upsertSavedPreset, writeSavedPresets, type SavedRenderPreset } from '@/lib/editor/render-presets';
 
 export type RenderWorkspaceProps = {
+  previewRef: React.RefObject<HTMLCanvasElement|null>;
   projectName: string;
   projectSize: { width: number; height: number };
   projectFps: { num: number; den: number };
@@ -142,6 +144,16 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
   // Con escritura directa el peso no presiona a nada: se guarda en disco mientras se codifica.
   const pressure: 'ok' | 'near' | 'over' = p.destination === 'file' ? 'ok' : sizePressure(size);
   const wantsVideo = settings.includeVideo && settings.format !== 'wav' && settings.format !== 'mp3';
+  const initialStatus=useRef(p.status);
+  const thumbnail=useRef<HTMLCanvasElement>(null);
+  const form=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const src=p.previewRef.current, target=thumbnail.current;
+    if(!src?.width||!target)return;
+    target.width=560;
+    target.height=Math.max(1,Math.round(560*src.height/src.width));
+    target.getContext('2d')?.drawImage(src,0,0,target.width,target.height);
+  },[p.previewRef,wantsVideo]);
   const rangeLabel = p.hasRegion ? `${p.formatTick(settings.start)} → ${p.formatTick(settings.end)}` : '';
   const fpsItems: [string, string][] = FPS_ITEMS.some(([value]) => value === fpsKey(settings.fps))
     ? FPS_ITEMS
@@ -225,16 +237,16 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
   }
 
   return (
-    <div className="render-studio">
+    <div className="render-studio render-2027">
       <header className="render-hero">
-        <span className="render-hero-icon" aria-hidden="true"><Film /></span>
+        <span className="render-hero-icon" aria-hidden="true">{wantsVideo?<Film/>:<Music/>}</span>
         <div className="render-hero-copy">
-          <p className="render-eyebrow">Salida de vídeo</p>
+          <p className="render-eyebrow">Sinaloa Pro · 2027</p>
           <h2>Estudio de renderizado</h2>
           <p className="render-hero-meta">
             <span>{p.projectName}</span><i aria-hidden="true" />
             <span>{p.durationLabel}</span><i aria-hidden="true" />
-            <span>{p.frames} fotogramas</span><i aria-hidden="true" />
+            <span>{wantsVideo?p.frames+' fotogramas':audioDescription(settings)}</span><i aria-hidden="true" />
             <span>Procesamiento local</span>
           </p>
         </div>
@@ -246,9 +258,14 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
       </header>
 
       <div className="render-body">
-        <div className="render-form">
+        <div className="render-form" ref={form}>
+          <nav aria-label="Secciones de renderizado" className="render-jump">
+            {['Plantillas','Archivo','Ajustes','Ámbito','Mis plantillas','Cola'].map((text,i)=>
+              <button type="button" key={text} onClick={()=>form.current?.querySelectorAll('.render-fields > section')[i]?.scrollIntoView({block:'start'})}>{text}{i===5&&p.jobs.length?' ('+p.jobs.length+')':''}</button>)}
+          </nav>
           <fieldset className="render-fields" disabled={p.rendering}>
-            <section className="render-card">
+            <RenderLibrary {...p}/>
+            <section className="render-card render-file-card">
               <header>
                 <h3>Archivo</h3>
                 <span className="render-card-note">{p.destination === 'file' ? 'Se guarda donde elijas' : 'Se descarga a tu carpeta de descargas'}</span>
@@ -269,14 +286,11 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
                   onChange={value => p.onDestination(value === 'file' ? 'file' : 'download')}
                 />
               </label>
-              <p className="render-hint">
-                {p.destination === 'file'
-                  ? 'El vídeo se escribe en el archivo que elijas mientras se codifica: no pasa por la memoria del navegador y no hay tope de tamaño, así que puedes exportar horas a la máxima calidad.'
-                  : p.canSaveFile
-                    ? 'Se genera en memoria y se descarga al terminar. Para vídeos largos, elige «Guardar en un archivo»: no hay límite de tamaño.'
-                    : 'Este navegador no puede escribir el archivo directamente: se genera en memoria y se descarga. Para vídeos largos ábrelo en Chrome o Edge, que sí escriben en disco.'}
-              </p>
-              <div className="render-size-presets">
+            </section>
+
+            <section className="render-card">
+              <header><h3>Formato y calidad</h3><span className="render-card-note">{wantsVideo?FORMAT_INFO[settings.format].codec:audioDescription(settings)}</span></header>
+              {wantsVideo &&               <div className="render-size-presets">
                 {sizeOptions.map((option, index) => (
                   <button
                     key={option.label}
@@ -290,14 +304,7 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
                     <small>{option.width}×{option.height}</small>
                   </button>
                 ))}
-              </div>
-            </section>
-
-            <section className="render-card">
-              <header>
-                <h3>Formato y calidad</h3>
-                <span className="render-card-note">{FORMAT_INFO[settings.format].codec}</span>
-              </header>
+              </div>}
               <div className="render-format-row">
                 <label className="field render-format-select">Formato
                   <Choice
@@ -309,7 +316,7 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
                       ['mp3', `MP3 · Solo audio${p.cap.mp3 ? '' : ' (no disponible)'}`],
                       ['wav', `WAV · PCM 16 bits${p.cap.wav ? '' : ' (no disponible)'}`],
                     ]}
-                    onChange={value => p.onSettings({ format: value as ExportFormat, ...((value === 'wav' || value === 'mp3') ? { includeVideo: false, includeAudio: true } : {}) })}
+                    onChange={value => p.onSettings({ format: value as ExportFormat, ...((value === 'wav' || value === 'mp3') ? { includeVideo: false, includeAudio: true } : {includeVideo:true}) })}
                   />
                 </label>
                 <div className="render-format-hint">{FORMAT_INFO[settings.format].hint}</div>
@@ -332,7 +339,7 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
                       onClick={() => p.onSettings({ quality, bitrateMbps: null })}
                     >
                       <strong>{QUALITY_LABEL[quality]}</strong>
-                      <small>{settings.format === 'mp3' ? ({draft:96,medium:128,high:192,master:320}[quality]+' kbps') : QUALITY_INFO[quality]}</small>
+                      <small>{!wantsVideo ? audioDescription({...settings,quality}) : QUALITY_INFO[quality]}</small>
                     </button>
                   ))}
                 </div>
@@ -411,38 +418,9 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
 
             <section className="render-card">
               <header>
-                <h3>Plantillas</h3>
-                <span className="render-card-note">{p.preset === 'custom' ? 'Personalizada' : 'Aplicada'}</span>
+                <h3>Mis plantillas</h3>
+                <span className="render-card-note">{saved.length} de 8 guardadas</span>
               </header>
-              <div className="render-presets" role="group" aria-label="Plantillas de render">
-                <button
-                  type="button"
-                  className="render-preset"
-                  aria-pressed={p.preset === 'proyecto'}
-                  onClick={() => p.onPreset('proyecto')}
-                  title="Los mismos tamaño y velocidad del proyecto"
-                >
-                  <span className="render-preset-tag">PROY</span>
-                  <span className="render-preset-copy"><strong>Igual que el proyecto</strong><small>{p.projectSize.width}×{p.projectSize.height} · {fpsLabel(p.projectFps)} fps</small></span>
-                </button>
-                {RENDER_PRESETS.map(preset => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className="render-preset"
-                    aria-pressed={p.preset === preset.id}
-                    onClick={() => p.onPreset(preset.id)}
-                    title={preset.label}
-                  >
-                    <span className="render-preset-tag">{preset.settings.format?.toUpperCase()}</span>
-                    <span className="render-preset-copy">
-                      <strong>{preset.settings.width}×{preset.settings.height}</strong>
-                      <small>{preset.settings.fps ? fpsLabel(preset.settings.fps) : ''} fps · {QUALITY_LABEL[preset.settings.quality ?? 'high']}</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
-
               <div className="render-saved">
                 <input
                   value={presetName}
@@ -529,18 +507,9 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
         <aside className="render-rail">
           <section className="render-preview">
             <div className="render-frame-stage">
-              <span
-                className="render-frame"
-                style={{
-                  aspectRatio: wantsVideo ? settings.width / settings.height : 1.6,
-                  width: `min(100%, calc(132px * ${wantsVideo ? settings.width / settings.height : 1.6}))`,
-                }}
-                aria-hidden="true"
-              >
-                <span className="render-frame-chip">{settings.format.toUpperCase()}</span>
-                <span className="render-frame-glyph">{wantsVideo ? <Film /> : <Music />}</span>
-                <span className="render-frame-meta">{wantsVideo ? `${settings.width} × ${settings.height} · ${ratioLabel(settings.width, settings.height)}` : `${p.sampleRate / 1000} kHz · estéreo`}</span>
-              </span>
+              {wantsVideo?<canvas ref={thumbnail} title="Fotograma del monitor al abrir la ventana" aria-label="Fotograma del monitor al abrir la ventana"/>:<Music size={40}/>}
+              <span className="render-frame-chip">{settings.format.toUpperCase()}</span>
+              <span className="render-frame-meta">{wantsVideo ? settings.width+' × '+settings.height+' · '+ratioLabel(settings.width,settings.height) : audioDescription(settings)}</span>
             </div>
             <p className="render-preview-name" title={fileName}>{fileName}</p>
             <div className="render-preview-actions">
@@ -555,8 +524,8 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
 
           <dl className="render-stats" aria-label="Resumen de la salida">
             <div className="render-stat"><dt>Duración</dt><dd>{p.durationLabel}</dd></div>
-            <div className="render-stat"><dt>Fotogramas</dt><dd>{wantsVideo ? `${p.frames} · ${fpsLabel(settings.fps)} fps` : 'Sin vídeo'}</dd></div>
-            <div className="render-stat"><dt>Imagen</dt><dd>{wantsVideo ? `${settings.width} × ${settings.height}` : 'Solo audio'}</dd></div>
+            {wantsVideo&&<><div className="render-stat"><dt>Fotogramas</dt><dd>{wantsVideo ? `${p.frames} · ${fpsLabel(settings.fps)} fps` : 'Sin vídeo'}</dd></div>
+            <div className="render-stat"><dt>Imagen</dt><dd>{wantsVideo ? `${settings.width} × ${settings.height}` : 'Solo audio'}</dd></div></>}
             <div className="render-stat"><dt>Audio</dt><dd>{settings.includeAudio ? `${p.sampleRate / 1000} kHz · estéreo` : 'Sin audio'}</dd></div>
             <div className="render-stat"><dt>Peso estimado</dt><dd>{formatBytes(size)}</dd></div>
             <div className="render-stat"><dt>Tiempo estimado</dt><dd>{p.rendering ? 'En curso' : estimate === null ? 'Aún sin medir' : `≈ ${formatDuration(estimate)}`}</dd></div>
@@ -654,7 +623,8 @@ export function RenderWorkspace(p: RenderWorkspaceProps) {
 
       {windowError&&<p role="alert" className="export-warning">{windowError}</p>}
       <footer className="render-footer">
-        <p className="export-status" role="status"><Info size={12} aria-hidden="true" /> {p.status}</p>
+        <strong className="render-total">≈ {formatBytes(size)}</strong>
+        <p className="export-status" role="status"><Info size={12} aria-hidden="true" /> {p.status!==initialStatus.current||p.progress?p.status:problems[0]?.label??((RENDER_PRESETS.find(x=>x.id===p.preset)?.label??'Salida')+' · '+fileName)}</p>
         <div className="dialog-actions">
           {p.rendering ? (
             <><button type="button" onClick={()=>void newWindow()} disabled={openingWindow} title="Trabaja en otro proyecto mientras esta ventana continúa renderizando">

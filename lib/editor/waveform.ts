@@ -33,16 +33,17 @@ export const STORED_PEAKS = 1024;
 export const PCM_WAVEFORM_SECONDS = 20;
 
 // La copia de picos de un material, de 0 a 1, para guardarla en el medio.
-export function peakBuckets(samples: Float32Array, buckets = STORED_PEAKS): number[] {
+export function peakBuckets(samples: Float32Array | Int16Array, buckets = STORED_PEAKS): number[] {
   const count = Math.max(1, Math.floor(buckets));
   const out = new Array<number>(count).fill(0);
   if (samples.length === 0) return out;
+  const scale = samples instanceof Int16Array ? 1 / 32767 : 1;
   for (let index = 0; index < count; index++) {
     const from = Math.floor(index * samples.length / count);
     const to = Math.max(from + 1, Math.floor((index + 1) * samples.length / count));
     let peak = 0;
     for (let sample = from; sample < to && sample < samples.length; sample++) {
-      const value = Math.abs(samples[sample]);
+      const value = Math.abs(samples[sample]) * scale;
       if (value > peak) peak = value;
     }
     out[index] = Math.round(Math.min(1, peak) * 1000) / 1000;
@@ -53,9 +54,10 @@ export function peakBuckets(samples: Float32Array, buckets = STORED_PEAKS): numb
 // Picos de un tramo de muestras, en `columns` columnas. `from` y `to` van en segundos y se ordenan si llegan al
 // revés; el tramo se recorta a lo que hay en el array, así que un evento que se sale del material se dibuja
 // hasta donde llega en vez de romperse.
-export function peakColumns(samples: Float32Array, sampleRate: number, from: number, to: number, columns: number): number[] {
+export function peakColumns(samples: Float32Array | Int16Array, sampleRate: number, from: number, to: number, columns: number): number[] {
   const count = Math.max(1, Math.floor(columns));
   if (!(sampleRate > 0) || samples.length === 0) return new Array(count).fill(0);
+  const scale = samples instanceof Int16Array ? 1 / 32767 : 1;
   const start = Math.min(from, to), end = Math.max(from, to);
   const span = Math.max(1e-9, end - start);
   const out = new Array<number>(count).fill(0);
@@ -65,7 +67,7 @@ export function peakColumns(samples: Float32Array, sampleRate: number, from: num
     if (toSample <= 0 || fromSample >= samples.length) { out[index] = 0; continue; }
     let peak = 0;
     for (let sample = fromSample; sample < toSample; sample++) {
-      const value = Math.abs(samples[sample]);
+      const value = Math.abs(samples[sample]) * scale;
       if (value > peak) peak = value;
     }
     out[index] = peak;
@@ -110,7 +112,7 @@ export function bucketColumns(peaks: number[] | undefined, duration: number, fro
 // da la vuelta al resultado, que es lo que hace el motor al reproducir al revés (el pico de cada columna es el
 // mismo, pero cambia de sitio). Devuelve null si no hay con qué dibujar.
 export function waveformFor(input: {
-  samples?: Float32Array; sampleRate?: number;
+  samples?: Float32Array | Int16Array; sampleRate?: number;
   peaks?: number[]; duration: number;
   from: number; to: number; columns: number; reversed?: boolean;
 }): Waveform | null {

@@ -1,4 +1,5 @@
 'use client';
+import {restoreWorkspaceWindow} from './workspace-windows';
 import {useEffect,useRef,useState} from 'react';
 import type {TrackingData} from '@/lib/editor/project';
 import {screenBox,type Box} from '@/lib/editor/tracking';
@@ -21,7 +22,7 @@ export function TrackingModal({file,sourceSeconds,onDone,onCancel}:{file:File;so
  const draw=(e:React.PointerEvent<HTMLCanvasElement>)=>{if(!start.current||!info)return;const c=e.currentTarget,r=c.getBoundingClientRect();const b=screenBox(start.current,pointer(e),r,{width:info.width,height:info.height});setBox(b);c.width=info.width;c.height=info.height;const ctx=c.getContext('2d')!;ctx.strokeStyle='#00ff70';ctx.lineWidth=3*info.width/r.width;ctx.strokeRect(b.x,b.y,b.w,b.h);};
  async function follow(){if(!box||!job.current||!info)return;setBusy(true);setError('');setLabel('Siguiendo el objeto con CSRT…');setProgress(0);
  try{const result=await calculateTracking(job.current,frame,box,(done,total)=>{if(alive.current){setProgress(total?done/total:0);setLabel(`Seguimiento: ${done} de ${total||'?'} fotogramas`);}});job.current=null;if(alive.current)onDone(result);}catch(e){if(alive.current){setError(e instanceof Error?e.message:String(e));setBusy(false);setLabel('Cierra esta ventana y vuelve a seleccionar para reintentar.');job.current=null;}}}
- return <div className="tracking-overlay" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape')onCancel();}}><section role="dialog" aria-modal="true" aria-label="¿A quién quieres seguir?" className="tracking-dialog">
+ return <div className="tracking-overlay" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape')onCancel();}}><section role="dialog" ref={restoreWorkspaceWindow} data-window="tracking" aria-modal="false" aria-label="¿A quién quieres seguir?" className="tracking-dialog">
  <h2>¿A quién quieres seguir?</h2><p>{label}</p>
  <div className="tracking-frame" style={{aspectRatio:info?`${info.width}/${info.height}`:'16/9',width:info?`min(100%, ${62*info.width/info.height}vh)`:'100%'}}>
  <video ref={video} src={url||undefined} muted playsInline preload="auto" onError={()=>setError('No se pudo mostrar este vídeo. Revincula un archivo compatible.')} />

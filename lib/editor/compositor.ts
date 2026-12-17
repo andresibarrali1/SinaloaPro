@@ -10,7 +10,7 @@ import { fillFrame } from './letterbox';
 import { MediaLibrary, type RuntimeMedia } from './media';
 import { contentBox, frameBox, maskAt, sourceRect } from './pancrop';
 import { AnimationState, TextPlan, animationState, layoutWords, planText, revealText, styleOf, textCase } from './titles';
-import { CanvasFactory, activeEffects, applyEffects } from './effects';
+import { CanvasFactory, activeEffects, applyEffects, type EffectInputObserver } from './effects';
 import { applyMaskPath, maskActive } from './mask';
 import { Quad, composeQuad, is3D, pose3D, projectQuadAt } from './threed';
 import { applyTransitionTransform, maskTransition, transitionAlpha, transitionProgress } from './transitions';
@@ -28,7 +28,7 @@ export const compositeOperation = (mode?: CompositeMode): GlobalCompositeOperati
 
 // La exportación y la vista previa piden el lienzo de trabajo de la misma forma; en las pruebas unitarias ese
 // lienzo lo fabrica @napi-rs/canvas, así que la fábrica se puede inyectar.
-export type ComposeOptions = { transparent?: boolean; adjustmentSource?: HTMLCanvasElement; adjustmentFraming?: Pick<Event,'maintainAspect'|'stretchFill'>; createCanvas?: CanvasFactory; notes?: string[]; cancelled?: () => boolean };
+export type ComposeOptions = { beforeEffect?: EffectInputObserver; transparent?: boolean; adjustmentSource?: HTMLCanvasElement; adjustmentFraming?: Pick<Event,'maintainAspect'|'stretchFill'>; createCanvas?: CanvasFactory; notes?: string[]; cancelled?: () => boolean };
 const browserCanvas: CanvasFactory | null = typeof document === 'undefined' ? null : (width, height) => {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -217,18 +217,30 @@ function drawText(ctx:CanvasRenderingContext2D,event:Event,plan:TextPlan,state:A
    const wordIndex=word0+position;
    const fraction=state.highlight>=0?Math.max(0,Math.min(1,state.highlight*totalWords-wordIndex)):0;
    // «Grow highlight»: la caja crece por detrás de la palabra activa y el texto pasa al color de acento.
+   const growing=style.highlightBox&&fraction>0&&fraction<1&&state.activeWord===undefined;
+   if(growing){
+    ctx.save();
+    ctx.textAlign='left';
+    applyShadow(ctx,event,scale);
+    ctx.fillStyle=fill;
+    ctx.fillText(word.text,word.left,y);
+    ctx.restore();
+   }
    if(style.highlightBox&&fraction>0){
     const boxWidth=Math.max(2,(ctx.measureText(word.text).width+plan.size*.34)*easeGrow(fraction));
     const boxHeight=plan.size*1.42;
     ctx.save();ctx.shadowColor='transparent';ctx.shadowBlur=0;
     traceRoundedRect(ctx,word.left-plan.size*.17,y-boxHeight/2,boxWidth,boxHeight,Math.min(boxHeight*.32,plan.size*.3));
     ctx.fillStyle=withAlpha(style.highlightBoxColor,.92);ctx.fill();ctx.restore();
+    // El color de acento avanza con el borde de la caja.
+    if(growing){ctx.save();ctx.clip();}
    }
    const color=state.activeWord!==undefined?(wordIndex===state.activeWord?captionColor(event.color,style.highlightColor,state.activeMix??1):fill):style.highlightBox&&fraction>0?style.highlightTextColor:style.highlightBox?fill:wordIndex<highlighted?style.highlightColor:fill;
    if(color!==paintedFill){ctx.fillStyle=color;paintedFill=color;}
    applyShadow(ctx,event,scale);
    ctx.textAlign='left';
    ctx.fillText(word.text,word.left,y);
+   if(growing){ctx.restore();paintedFill=null;}
   });
   word0+=count;
   ctx.textAlign=plan.align;
@@ -348,7 +360,7 @@ export async function compose(canvas:HTMLCanvasElement,p:Project,library:MediaLi
     const layer=createCanvas(w,h);
     await compose(layer,inner,library,at,{...options,transparent:true});
     if(options.cancelled?.())return;
-    if(trackEffects.length)applyEffects(layer,trackEffects,{scale:h/Math.max(1,p.height),createCanvas,note});
+    if(trackEffects.length)applyEffects(layer,trackEffects,{beforeEffect:options.beforeEffect,scale:h/Math.max(1,p.height),createCanvas,note});
     const motion=trackPose(storedTrack,at);
     acc.save();acc.globalCompositeOperation='lighter';acc.globalAlpha=Math.max(0,Math.min(1,motion.opacity))/samples;
     if(is3D(motion)){composeQuad(acc,layer,layerQuad(motion,transform(),{width:w,height:h}),{createCanvas});}
@@ -435,7 +447,7 @@ const eventTime=heldTimes.get(e.id)??time;const local=eventTime-e.start; // A cr
     // «Reducir parpadeo de entrelazado»: mezcla vertical de tres tomas (la capa copiada un píxel arriba y un
     // píxel abajo) sobre la capa del evento, sin tocar el resto del fotograma.
     if(e.reduceFlicker&&createCanvas)reduceFlickerBlend(layer,createCanvas,w,h);
-    if(effects.length)applyEffects(layer,effects,{scale:h/Math.max(1,p.height),createCanvas:createCanvas as NonNullable<typeof createCanvas>,note,time:seconds(time)});
+    if(effects.length)applyEffects(layer,effects,{beforeEffect:options.beforeEffect,scale:h/Math.max(1,p.height),createCanvas:createCanvas as NonNullable<typeof createCanvas>,note,time:seconds(time)});
     // La máscara libre recorta la forma del evento; la transición, si la hay, lo revela después.
     if(masked&&e.maskPath)applyMaskPath(layer,e.maskPath,{width:w,height:h,scale:h/Math.max(1,p.height),createCanvas:createCanvas as NonNullable<typeof createCanvas>,note});
     ctx.filter='none';

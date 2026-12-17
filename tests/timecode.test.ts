@@ -25,7 +25,7 @@ test('timecode: el formato es SMPTE, con dos puntos y no con punto decimal',()=>
   assert.equal(formatTimecode(ticks(3661.5),FPS30,'non-drop'),'01:01:01:15');
   assert.equal(formatTimecode(ticks(1),FPS25,'non-drop'),'00:00:01:00');
   assert.equal(formatTimecode(at(12,FPS24),FPS24,'non-drop'),'00:00:00:12');
-  // El formato corto de la regla quita la hora.
+  // La regla solo omite las horas cuando son cero.
   assert.equal(formatShortTimecode(ticks(65),FPS30,'non-drop'),'01:05:00');
   assert.equal(formatShortTimecode(ticks(0),FPS2997,'drop-frame'),'00:00;00');
   // Segundos con milisegundos.
@@ -126,3 +126,16 @@ test('timecode: ida y vuelta exacta en los tres formatos',()=>{
   assert.equal(timeOfFrame(0,FPS2997),0);
   assert.equal(frameOfTime(0,FPS2997),0);
 });
+
+ test('la regla conserva las horas al cruzar 60 minutos y coincide con el contador',()=>{
+  assert.equal(formatShortTimecode(ticks(3599.5),FPS30),'59:59:15');
+  assert.equal(formatShortTimecode(ticks(3600),FPS30),'01:00:00:00');
+  assert.equal(formatShortTimecode(ticks(3762.5),FPS30),'01:02:42:15');
+  for(const fps of [FPS30,FPS25,FPS2997,FPS5994]){
+   for(const format of TIMECODE_FORMATS){
+    for(const seconds of [3762.5,7200,360000]){
+     assert.equal(formatShortTimecode(ticks(seconds),fps,format),formatTimecode(ticks(seconds),fps,format));
+    }
+   }
+  }
+ });

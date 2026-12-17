@@ -2,7 +2,7 @@
 // «Subtítulos». El estilo lleva contorno negro porque el texto blanco sin contorno desaparece sobre una
 // imagen clara: sin él, un subtítulo sobre una escena luminosa no se ve.
 import { Event, Project, frameTicks, newEvent, newTrack, ticks } from './project';
-import { applyTextPreset } from './text-presets';
+import { applyTextPreset, STUDIO_CAPTIONS } from './text-presets';
 
 export type SubtitleCue = { start: number; end: number; text: string };
 export const SUBTITLE_STYLE = { fontSize: 54, color: '#ffffff', outlineWidth: 6, outlineColor: '#000000', offsetY: .34 };
@@ -10,6 +10,7 @@ export const SUBTITLE_TRACK = 'Subtítulos';
 // Estilos que se pueden elegir al generar subtítulos. «classic» es el de siempre; el resto son plantillas
 // premium pensadas para leerse abajo y sobre imagen en movimiento.
 export const SUBTITLE_PRESETS = [
+  ...STUDIO_CAPTIONS.map(({id,name})=>[id,`Premium · ${name}`] as const),
   ['viral-impacto','Viral · Impacto amarillo'],
   ['viral-enfoque','Viral · Enfoque (3 palabras)'],
   ['viral-gancho','Viral · Gancho (2 palabras)'],

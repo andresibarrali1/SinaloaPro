@@ -632,39 +632,6 @@ body {
   color: #bfe6ff;
 }
 
-/* Informe del análisis de un proyecto .veg. */
-.veg-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.4fr;
-  gap: 12px;
-  margin: 8px 0;
-}
-
-.veg-grid section:first-child {
-  grid-row: span 2;
-}
-
-.veg-grid h4 {
-  margin: 0 0 4px;
-  font-size: 12px;
-}
-
-.veg-grid ul {
-  margin: 0;
-  padding-left: 16px;
-  max-height: 148px;
-  overflow: auto;
-}
-
-.veg-grid li {
-  margin: 2px 0;
-  word-break: break-all;
-}
-
-.veg-report code {
-  color: #8fd0f0;
-}
-
 /* Pista seleccionada en la lista de pistas: se sombrea, como en VEGAS, para poder eliminarla con el clic
    derecho o con Supr. El sombreado abarca también el carril para que se vea qué pista está activa. */
 #track-headers .track-header.selected {

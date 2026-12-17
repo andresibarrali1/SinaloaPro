@@ -5,6 +5,7 @@
 //
 // No abre la carpeta: los navegadores no exponen esa capacidad a una página. En su lugar da la ruta
 // exacta y el atajo de teclado del sistema para llegar a ella, que es lo que de verdad sirve.
+import {restoreWorkspaceWindow} from './workspace-windows';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FOLDER_NOTE, SAVED_FILE_NOTE, downloadsFolder, fileLocation, renderDetails, renderTitle, type RenderOutcome } from '@/lib/editor/render-success';
 import { confirmationSoundEnabled, playConfirmation, setConfirmationSoundEnabled } from '@/lib/editor/confirm-sound';
@@ -66,8 +67,8 @@ export function RenderSuccess({ outcome, onDownloadAgain, onClose }: RenderSucce
   }
 
   return (
-    <div className="render-success" role="dialog" aria-modal="true" aria-labelledby="render-success-title" data-testid="render-completado">
-      <div className="render-success-card">
+    <div className="render-success" role="dialog" aria-modal="false" aria-labelledby="render-success-title" data-testid="render-completado">
+      <div className="render-success-card" ref={restoreWorkspaceWindow} data-window="render-success" >
         <div className="render-success-check" aria-hidden="true">✓</div>
         <h2 id="render-success-title" className="render-success-title">{renderTitle(outcome)}</h2>
         <p className="render-success-file"><code>{outcome.fileName}</code></p>

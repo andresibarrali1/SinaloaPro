@@ -1,19 +1,25 @@
 // Cached range maxima: scan PCM once, then query peaks without rescanning long clips.
+import { PCM_INT16_SCALE, type PcmChannel } from './media';
+
 const BLOCK = 128;
 const indexes = new WeakMap<
-  Float32Array,
+  PcmChannel,
   { tree: Float32Array; size: number }
 >();
-function indexFor(samples: Float32Array) {
+const absSample = (samples: PcmChannel, index: number, scale: number) =>
+  (Math.abs(samples[index]) || 0) * scale;
+
+function indexFor(samples: PcmChannel) {
   const cached = indexes.get(samples);
   if (cached) return cached;
+  const scale = samples instanceof Int16Array ? 1 / PCM_INT16_SCALE : 1;
   let size = 1;
   while (size < Math.ceil(samples.length / BLOCK)) size *= 2;
   const tree = new Float32Array(size * 2);
   for (let i = 0; i < samples.length; i++)
     tree[size + Math.floor(i / BLOCK)] = Math.max(
       tree[size + Math.floor(i / BLOCK)],
-      Math.abs(samples[i]) || 0,
+      absSample(samples, i, scale),
     );
   for (let i = size - 1; i > 0; i--)
     tree[i] = Math.max(tree[i * 2], tree[i * 2 + 1]);
@@ -22,7 +28,7 @@ function indexFor(samples: Float32Array) {
   return result;
 }
 export function indexedPeakColumns(
-  samples: Float32Array,
+  samples: PcmChannel,
   rate: number,
   from: number,
   to: number,
@@ -31,6 +37,7 @@ export function indexedPeakColumns(
   const count = Math.max(1, Math.floor(columns)),
     result = new Array<number>(count).fill(0);
   if (!samples.length || rate <= 0) return result;
+  const scale = samples instanceof Int16Array ? 1 / PCM_INT16_SCALE : 1;
   const { tree, size } = indexFor(samples),
     start = Math.min(from, to),
     span = Math.max(1e-9, Math.abs(to - from));
@@ -43,9 +50,9 @@ export function indexedPeakColumns(
       peak = 0;
     if (right <= left) continue;
     while (left < right && left % BLOCK)
-      peak = Math.max(peak, Math.abs(samples[left++]) || 0);
+      peak = Math.max(peak, absSample(samples, left++, scale));
     while (left < right && right % BLOCK)
-      peak = Math.max(peak, Math.abs(samples[--right]) || 0);
+      peak = Math.max(peak, absSample(samples, --right, scale));
     let a = left / BLOCK + size,
       b = right / BLOCK + size;
     while (a < b) {

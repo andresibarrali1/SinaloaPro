@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {newProject,newEvent,ticks,seconds,frameTicks,quantize,split,trim,History,clone,parseProject,envelope,pose,removeEvents,autoCrossfade,linkedIds,newTrack,selectionRange} from '../lib/editor/project';
+import {sourceTime,newProject,newEvent,ticks,seconds,frameTicks,quantize,split,trim,History,clone,parseProject,envelope,pose,removeEvents,autoCrossfade,linkedIds,newTrack,selectionRange} from '../lib/editor/project';
 import {resolveRange,plannedFrames,suggestedBitrate} from '../lib/editor/export';
 import {mix} from '../lib/editor/audio';
 import {MediaLibrary} from '../lib/editor/media';
@@ -19,5 +19,23 @@ test('solapamiento produce fundidos con duración real de la intersección',()=>
 test('mezcla estéreo: inicio, offset, recorte y sincronía a nivel de muestra',()=>{const p=newProject(),lib=new MediaLibrary();const samples=new Float32Array(48000).fill(.25);lib.items.set('a',{file:{} as File,firstVideo:0,pcm:{channels:[samples],sampleRate:48000}});const e=newEvent(p.tracks[2].id,'audio',ticks(.5),ticks(.5));e.mediaId='a';e.offset=ticks(.2);p.events.push(e);const data=mix(p,lib,0,48000);assert.equal(data[0][23999],0);assert.equal(data[0][24000],.25);assert.equal(data[1][47999],.25);});
 test('silenciar, solo y panorama se respetan en la mezcla',()=>{const p=newProject(),lib=new MediaLibrary();lib.items.set('a',{file:{} as File,firstVideo:0,pcm:{channels:[new Float32Array(48000).fill(.25)],sampleRate:48000}});const e=newEvent(p.tracks[2].id,'audio',0,ticks(1));e.mediaId='a';p.events.push(e);p.tracks[2].pan=-1;const out=mix(p,lib,0,8);assert.equal(out[1][0],0);assert.ok(out[0][0]>.25);p.tracks[2].mute=true;assert.equal(mix(p,lib,0,8)[0][0],0);p.tracks[2].mute=false;const silent=newTrack('audio');silent.solo=true;p.tracks.push(silent);assert.equal(mix(p,lib,0,8)[0][0],0);});
 test('audio: split con fundidos produce las mismas muestras',()=>{const p=newProject(),lib=new MediaLibrary();lib.items.set('a',{file:{} as File,firstVideo:0,pcm:{channels:[new Float32Array(48000).fill(.6)],sampleRate:48000}});const e=newEvent(p.tracks[2].id,'audio',0,ticks(1));e.mediaId='a';e.fadeIn=ticks(.8);e.fadeOut=ticks(.8);p.events.push(e);const before=mix(p,lib,0,48000);split(p,[e.id],ticks(.4));const after=mix(p,lib,0,48000);let error=0;for(let ch=0;ch<2;ch++)for(let i=0;i<before[ch].length;i++)error=Math.max(error,Math.abs(after[ch][i]-before[ch][i]));assert.ok(error<1e-6,`Error máximo Float32: ${error}`);});
-test('velocidad duplica la posición fuente y el mezclador limita picos',()=>{const p=newProject(),lib=new MediaLibrary();const data=Float32Array.from({length:48000},(_,i)=>i===100?1:0);lib.items.set('a',{file:{} as File,firstVideo:0,pcm:{channels:[data],sampleRate:48000}});const e=newEvent(p.tracks[2].id,'audio',0,ticks(.5));e.mediaId='a';e.speed=2;e.gain=2;p.events.push(e);const out=mix(p,lib,0,100);assert.equal(out[0][49],0);assert.equal(out[0][50],1);assert.equal(out[0][51],0);});
+test('la velocidad doble avanza dos veces el tiempo de origen',()=>{
+ const p=newProject(),e=newEvent(p.tracks[2].id,'audio',0,ticks(.5));
+ e.speed=2;
+ assert.equal(sourceTime(e,ticks(.125),1,p.fps),.25);
+ assert.equal(sourceTime(e,ticks(.375),1,p.fps),.75);
+});
+test('el mezclador limita picos sin alterar las muestras vecinas',()=>{
+ const p=newProject(),lib=new MediaLibrary(),data=new Float32Array(48000);
+ data[50]=1;data[52]=-1;
+ lib.items.set('a',{file:{} as File,firstVideo:0,pcm:{channels:[data],sampleRate:48000}});
+ const e=newEvent(p.tracks[2].id,'audio',0,ticks(.5));
+ e.mediaId='a';e.gain=2;p.events.push(e);
+ const out=mix(p,lib,0,100);
+ for(const channel of out){
+  assert.equal(channel[50],1);
+  assert.equal(channel[52],-1);
+  for(const i of [49,51,53])assert.ok(Math.abs(channel[i])<1e-9);
+ }
+});
 test('el ámbito de render usa el tramo solo cuando se pide y respeta sus límites',()=>{const p=newProject();p.events.push(newEvent(p.tracks[1].id,'color',ticks(1),ticks(2)));const base={width:640,height:360,fps:p.fps,format:'mp4' as const,quality:'medium' as const,scope:'full' as const,start:0,end:0,includeVideo:true,includeAudio:true,bitrateMbps:null};assert.deepEqual(resolveRange(p,base),{start:0,end:ticks(3)});p.region={start:ticks(1.5),end:ticks(2.5)};const ranged={...base,scope:'range' as const,start:p.region.start,end:p.region.end};assert.deepEqual(resolveRange(p,ranged),{start:ticks(1.5),end:ticks(2.5)});assert.equal(plannedFrames(p.fps,resolveRange(p,ranged)).frames,30);const noRegion=clone(p);noRegion.region=null;assert.deepEqual(resolveRange(noRegion,ranged),{start:0,end:ticks(3)});assert.equal(selectionRange(p,[]),null);assert.deepEqual(selectionRange(p,p.events.map(e=>e.id)),{start:ticks(1),end:ticks(3)});const bitrate=suggestedBitrate(1920,1080,30,'medium');assert.ok(bitrate>4&&bitrate<12,`bitrate sugerido fuera de rango: ${bitrate}`);});

@@ -24,7 +24,7 @@ export const EFFECT_DESCRIPTION: Record<VideoEffectKind, string> = {
   blackAndWhite: 'Cantidad de fusión: 1 deja la imagen en gris y 0,5 la mezcla a medias.',
   sepia: 'Cantidad de fusión con el tono sepia.',
   invert: 'Cantidad de inversión de los colores.',
-  chromaKey: 'Quita el color elegido: umbral inferior, suavidad del borde y color de la clave.',
+  chromaKey: 'Elige el color que quieres hacer transparente. Para quitar otro color, añade otra clave cromática.',
   pixelate: 'Tamaño del bloque, en píxeles del proyecto.',
   mirror: 'Invierte la imagen en horizontal, en vertical o en ambos ejes.',
   border: 'Grosor y color del borde que se pinta sobre el fotograma.',
@@ -245,7 +245,9 @@ function giveScratch(canvas: HTMLCanvasElement | null | undefined): void {
   scratchPools.set(key, pool);
 }
 
-export function applyEffects(layer: HTMLCanvasElement, effects: VideoEffect[], options: { scale: number; createCanvas: CanvasFactory; note?: (message: string) => void; time?: number }): void {
+export type EffectInputObserver = (effect: VideoEffect, layer: HTMLCanvasElement) => void;
+
+export function applyEffects(layer: HTMLCanvasElement, effects: VideoEffect[], options: { scale: number; createCanvas: CanvasFactory; note?: (message: string) => void; time?: number; beforeEffect?: EffectInputObserver }): void {
   const ctx = layer.getContext('2d');
   if (!ctx) return;
   const { createCanvas } = options;
@@ -279,6 +281,7 @@ export function applyEffects(layer: HTMLCanvasElement, effects: VideoEffect[], o
   };
 
   for (const effect of activeEffects(effects)) {
+    options.beforeEffect?.(effect, layer);
     switch (effect.kind) {
       case 'blackAndWhite': {
         const amount = clamp01(effect.amount);

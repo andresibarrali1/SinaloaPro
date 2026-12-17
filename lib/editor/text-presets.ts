@@ -41,8 +41,26 @@ export const VIRAL_TEXT_PRESETS:TextPreset[]=[
  viral('viral-limpio','Etiquetas violeta','Píldoras violetas por línea, letras redondas y sombra suave; un look social colorido.',{font:'Poppins ExtraBold',fontSize:104,captionWords:3,outlineWidth:8,lineSpacing:1.65,wrap:.7,background:{color:'#6027ce',opacity:.96,padding:24,radius:32,fit:'line'},shadow:{enabled:true,color:'#231044',offsetX:0,offsetY:8,blur:16}}),
 ];
 
+export const STUDIO_CAPTIONS = [
+  {id:'studio-laguna', name:'Laguna', note:'El turquesa avanza con la frase sobre una banda azul profundo.',
+    patch:{font:'Poppins ExtraBold',animation:'karaoke',highlightColor:'#53ffdf',background:{color:'#051e32',opacity:.93,padding:17,radius:18,fit:'block'}}},
+  {id:'studio-marfil', name:'Marfil', note:'Serif en cursiva sobre tinta translúcida con una entrada en fundido.',
+    patch:{font:'Georgia',bold:false,italic:true,color:'#fff3d6',fontSize:62,animation:'fade',lineSpacing:1.48,background:{color:'#211918',opacity:.82,padding:12,radius:4,fit:'line'}}},
+  {id:'studio-coral', name:'Coral', note:'Titular inclinado en mayúsculas con sombra coral y entrada elástica.',
+    patch:{font:'Montserrat ExtraBold',fontSize:69,italic:true,uppercase:true,outlineWidth:6,outlineColor:'#2c1122',shadow:{enabled:true,color:'#ff4668',offsetX:5,offsetY:6,blur:0},animation:'pop'}},
+  {id:'studio-limon', name:'Limón eléctrico', note:'El resaltador lima recorre las palabras sobre una base de grafito.',
+    patch:{font:'Montserrat ExtraBold',animation:'karaoke',highlightBox:true,highlightTextColor:'#111820',highlightBoxColor:'#d5ff48',lineSpacing:1.45,background:{color:'#111820',opacity:.95,padding:22,radius:12,fit:'block'}}},
+  {id:'studio-orbita', name:'Órbita', note:'Letras de hielo y lavanda con halo violeta y contorno oscuro.',
+    patch:{font:'Poppins ExtraBold',fontSize:66,animation:'zoom-in',gradient:{enabled:true,from:'#e0ffff',to:'#ba9bff',angle:90},outlineColor:'#170e32',outlineWidth:7,shadow:{enabled:true,color:'#8054ff',offsetX:0,offsetY:2,blur:16}}},
+  {id:'studio-tinta', name:'Tinta azul', note:'Cápsulas de papel celeste con texto azul oscuro que suben desde el borde.',
+    patch:{font:'Arial',color:'#0e2546',animation:'slide-up',lineSpacing:1.65,background:{color:'#c5eaff',opacity:.98,padding:16,radius:42,fit:'line'}}},
+] as const;
 const RAW_PRESETS: TextPreset[] = [
  ...VIRAL_TEXT_PRESETS,
+ ...STUDIO_CAPTIONS.map(({id,name,note,patch}):TextPreset=>({
+   id,name,note,group:'Subtítulos premium',patch:{anchor:'bottom-center',bold:true,fontSize:58,wrap:.84,...patch}
+ })),
+
  {id:'motion-slide-left',name:'Entrada desde la izquierda',group:'Nuevas animaciones',note:'Entrada desde la izquierda para títulos y subtítulos; conserva el texto y sus tiempos.',patch:{font:'Arial',fontSize:88,bold:true,color:'#ffffff',outlineWidth:5,animation:'slide-left'}},
  {id:'motion-slide-right',name:'Entrada desde la derecha',group:'Nuevas animaciones',note:'Entrada desde la derecha para títulos y subtítulos; conserva el texto y sus tiempos.',patch:{font:'Arial',fontSize:88,bold:true,color:'#fff38c',outlineWidth:5,animation:'slide-right'}},
  {id:'motion-spin-in',name:'Giro de entrada',group:'Nuevas animaciones',note:'Giro de entrada para títulos y subtítulos; conserva el texto y sus tiempos.',patch:{font:'Arial',fontSize:88,bold:true,color:'#ffb0ed',outlineWidth:5,animation:'spin-in'}},

@@ -4,8 +4,9 @@ export type VoiceFilters = {gate:boolean;threshold:number;clarity:boolean;compre
 export const DEFAULT_VOICE_FILTERS:VoiceFilters={gate:true,threshold:-48,clarity:true,compress:true,normalize:true};
 
 // Expansor suave: atenúa los pasajes débiles sin cortar las consonantes. El suelo (0,02 ≈ −34 dB) es más profundo que
-// antes (0,06): las pausas quedan casi en silencio y el ruido constante se nota menos. La reducción espectral del
-// Estudio de voz (worker de presets) quita además el ruido que suena por debajo de la voz.
+// antes (0,06): las pausas quedan casi en silencio y el ruido constante se nota menos. El aislador de voz del Estudio
+// de voz (`voice-isolation.ts`, en un worker) quita además el ruido que suena por debajo de la voz y deja las pausas
+// en silencio real; este expansor queda como primera limpieza y como respaldo si el aislador no puede correr.
 export function reduceQuietNoise(samples:Float32Array,rate:number,thresholdDb:number){
  const threshold=10**(thresholdDb/20),attack=Math.exp(-1/(rate*.005)),release=Math.exp(-1/(rate*.15));
  let envelope=0,gain=1;

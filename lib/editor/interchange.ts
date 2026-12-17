@@ -1,21 +1,15 @@
 import { Project, Media, newProject, newTrack, newEvent, uid, TICKS } from './project';
 // Intercambio de proyectos con VEGAS Pro.
 //
-// El formato nativo .veg es un contenedor binario propietario (firma RIFF «riff.», con el tamaño en 0x10)
-// que MAGIX/Sony nunca ha publicado: no hay especificación, así que leerlo al 100 % no es posible fuera de
-// VEGAS y este editor no finge lo contrario. Lo que sí exporta VEGAS son formatos de intercambio
-// documentados, y son los que se leen aquí:
 //   · Final Cut Pro 7 / DaVinci Resolve (.xml, xmeml v5)
 //   · Archivo de texto EDL (CMX 3600)
 // Los medios no viajan dentro de esos archivos: se reconstruyen como referencias y el editor pide
 // revincularlos, exactamente igual que al abrir un .corte15 sin sus originales.
-export type InterchangeFormat = 'corte15'|'fcpxml'|'edl'|'veg'|'unknown';
+export type InterchangeFormat = 'corte15'|'fcpxml'|'edl'|'unknown';
 export type ImportReport = { format:string; source:string; fps:string; tracks:number; events:number; media:number; warnings:string[]; ignored:string[] };
 export type Interchange = { project:Project; report:ImportReport };
-export const VEG_EXPLANATION = 'Los archivos .veg son un contenedor binario propietario (RIFF con firma «riff.») y no existe especificación pública: interpretarlos al 100 % no es posible fuera de VEGAS, y este editor no va a simular que puede. En VEGAS Pro 15 abre Archivo → Exportar y elige «Final Cut Pro 7/DaVinci Resolve (*.xml)» o «Archivo de texto EDL (*.txt)»; después abre ese archivo aquí con Abrir proyecto.';
 export function detectInterchange(name:string,text:string):InterchangeFormat{
  const lower=name.toLowerCase();
- if(text.startsWith('riff.')||lower.endsWith('.veg'))return 'veg';
  if(/<xmeml[\s>]/.test(text)||lower.endsWith('.fcpxml'))return 'fcpxml';
  if((/^\s*TITLE:/im.test(text)&&/^\s*\d{3,6}\s+\S+\s+\S+\s+\S+\s+\d/m.test(text))||lower.endsWith('.edl'))return 'edl';
  if(lower.endsWith('.snlpro')||lower.endsWith('.sinaloapro')||lower.endsWith('.corte15')||text.trimStart().startsWith('{'))return 'corte15';
@@ -247,7 +241,6 @@ export function parseFcpXml(source:string,sourceName='XML'):Interchange{
 }
 export function parseInterchange(name:string,content:string):Interchange{
  const kind=detectInterchange(name,content);
- if(kind==='veg')throw new Error(VEG_EXPLANATION);
  if(kind==='fcpxml')return parseFcpXml(content,name);
  if(kind==='edl')return parseEdl(content,name);
  throw new Error('El archivo no parece un proyecto de Sinaloa Pro, ni un XML de Final Cut Pro 7/DaVinci Resolve, ni un EDL CMX 3600. Para traer un proyecto desde VEGAS Pro 15, expórtalo antes como XML o EDL.');

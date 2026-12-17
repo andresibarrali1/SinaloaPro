@@ -1,25 +1,51 @@
 import type { ExportFormat, ExportQuality, ExportSettings } from './export';
 
-type RenderPreset = { id: string; label: string; settings: Partial<ExportSettings> };
-function video(id: string, label: string, width: number, height: number, fps: number, format: 'mp4'|'webm' = 'mp4'): RenderPreset {
- return {id,label,settings:{width,height,fps:{num:fps,den:1},format,quality:'high',bitrateMbps:null,includeVideo:true,includeAudio:true}};
+export type RenderPreset = { id:string; label:string; category:'Video'|'4K'|'Redes'|'Audio'; settings:Partial<ExportSettings> };
+function video(id:string,label:string,width:number,height:number,fps:number,quality:ExportQuality='high'):RenderPreset {
+ const format=id.startsWith('webm')?'webm':'mp4';
+ return {id,label,category:width>=3840?'4K':height>=width?'Redes':'Video',
+  settings:{width,height,fps:{num:fps,den:1},format,quality,bitrateMbps:null,includeVideo:true,includeAudio:true}};
 }
-// Dimensions and frame rates only; the exporter still checks actual encoder availability.
+function audio(id:string,label:string,format:ExportFormat,quality:ExportQuality):RenderPreset {
+ return {id,label,category:'Audio',settings:{format,quality,includeVideo:false,includeAudio:true,bitrateMbps:null}};
+}
 export const RENDER_PRESETS: RenderPreset[] = [
- ...(['draft','medium','high','master'] as ExportQuality[]).map((quality,i)=>({id:`mp3-${quality}`,label:`MP3 · Audio · ${[96,128,192,320][i]} kbps`,settings:{format:'mp3' as const,quality,includeVideo:false,includeAudio:true,bitrateMbps:null}})),
- video('mp4-720','MP4 · 720p 30 · Ligera',1280,720,30),
- video('mp4-1080-60','MP4 · 1080p 60 · Alta',1920,1080,60),
- video('mp4-1080-24','MP4 · Cine 1080p 24 · Alta',1920,1080,24),
- video('mp4-1440','MP4 · 1440p 30 · Alta',2560,1440,30),
- video('mp4-2160','MP4 · 4K UHD 30 · Alta',3840,2160,30),
- video('mp4-2160-60','MP4 · 4K UHD 60 · Alta',3840,2160,60),
- video('mp4-vertical','MP4 · Reels / Shorts / TikTok · 1080×1920 · 30',1080,1920,30),
- video('mp4-vertical-60','MP4 · Vertical · 1080×1920 · 60',1080,1920,60),
- video('mp4-square','MP4 · Cuadrado · 1080×1080 · 30',1080,1080,30),
- video('mp4-portrait','MP4 · Retrato 4:5 · 1080×1350 · 30',1080,1350,30),
- video('webm-1080','WebM · 1080p 30 · Alta',1920,1080,30,'webm'),
- video('webm-1080-60','WebM · 1080p 60 · Alta',1920,1080,60,'webm'),
- video('webm-vertical','WebM · Vertical · 1080×1920 · 30',1080,1920,30,'webm'),
+ video('mp4-1080','Full HD',1920,1080,30),
+ video('mp4-1080-60','Juegos y deportes',1920,1080,60),
+ video('mp4-1080-24','Cine Full HD',1920,1080,24),
+ video('mp4-1080-25','Televisión HD',1920,1080,25),
+ video('mp4-1080-50','Acción HD',1920,1080,50),
+ video('mp4-1440','QHD 1440p',2560,1440,30),
+ video('mp4-1440-60','QHD fluido',2560,1440,60),
+ video('mp4-720','HD ligero',1280,720,30,'medium'),
+ video('mp4-480','Revisión rápida',854,480,30,'draft'),
+ video('webm-720','Web ligera',1280,720,30,'medium'),
+ video('webm-1080','Web Full HD',1920,1080,30),
+ video('webm-1080-60','Web fluida',1920,1080,60),
+ video('webm-1440','Web QHD',2560,1440,30),
+ video('mp4-2160','4K UHD',3840,2160,30),
+ video('mp4-2160-60','4K UHD fluido',3840,2160,60),
+ video('mp4-2160-24','4K Cine',3840,2160,24,'master'),
+ video('mp4-2160-25','4K Televisión',3840,2160,25),
+ video('mp4-2160-50','4K Deportes',3840,2160,50),
+ video('mp4-2160-master','4K Máxima calidad',3840,2160,30,'master'),
+ video('webm-2160','4K Web',3840,2160,30),
+ video('webm-2160-60','4K Web fluida',3840,2160,60),
+ video('mp4-vertical','Reels, Shorts y TikTok',1080,1920,30),
+ video('mp4-vertical-60','Vertical fluido',1080,1920,60),
+ video('mp4-story','Historia ligera',720,1280,30,'medium'),
+ video('mp4-square','Cuadrado 1:1',1080,1080,30),
+ video('mp4-portrait','Retrato 4:5',1080,1350,30),
+ video('webm-vertical','Vertical web',1080,1920,30),
+ audio('mp3-draft','Notas de voz','mp3','draft'),
+ audio('mp3-medium','Podcast ligero','mp3','medium'),
+ audio('mp3-high','Podcast y entrevistas','mp3','high'),
+ audio('mp3-master','Música de alta calidad','mp3','master'),
+ audio('wav','Estudio sin pérdida','wav','master'),
+ audio('aac-high','AAC para video','mp4','high'),
+ audio('aac-master','AAC musical','mp4','master'),
+ audio('opus-draft','Opus para voz','webm','draft'),
+ audio('opus-high','Opus para web','webm','high'),
 ];
 
 // ---------------------------------------------------------------------------------------------------

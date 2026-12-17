@@ -1,6 +1,7 @@
+import {ClipTempoState} from './clip-tempo';
 import {PreviewTempo} from './preview-tempo';
 import { AudioBus, Project, Track, envelope, envelopeValue, seconds, silencedIds, sourceTime, ticks } from './project';
-import { MediaLibrary } from './media';
+import { MediaLibrary, PCM_INT16_SCALE } from './media';
 import { InsertChain, createInsertChain, processInserts } from './audio-effects';
 import { LoudnessMeter, MeterReading } from './meter';
 
@@ -21,8 +22,9 @@ function panLaw(pan: number): [number, number] {
 // `options.only` deja sonar solo esos eventos (es lo que usa la transcripción de la selección: el resto del
 // proyecto se calla pero la mezcla es la misma) y `options.ignoreMute` ignora el silencio y el solo, porque lo
 // que se ha seleccionado a propósito se transcribe aunque la pista esté silenciada para escucharla.
-export type MixOptions = { only?:ReadonlySet<string>; ignoreMute?:boolean };
+export type MixOptions = { only?:ReadonlySet<string>; ignoreMute?:boolean; tempo?:ClipTempoState };
 export function mix(p:Project,library:MediaLibrary,start:number,count:number,rate=p.sampleRate,options?:MixOptions):Float32Array[]{
+ const tempoState=options?.tempo??new ClipTempoState(),activeTempo=new Set<string>();
  const master=[new Float32Array(count),new Float32Array(count)];
  const buses=p.buses??[];
  const busBuffers=new Map<string,Float32Array[]>();
@@ -52,18 +54,28 @@ export function mix(p:Project,library:MediaLibrary,start:number,count:number,rat
    if(!pcm)continue;
    const mediaSeconds=seconds(p.media.find(m=>m.id===e.mediaId)?.duration??0);
    const begin=Math.max(0,Math.ceil((seconds(e.start)-start)*rate)),end=Math.min(count,Math.ceil((seconds(e.start+e.duration)-start)*rate));
+   if(end<=begin)continue;
+   const leftData=pcm.channels[0],rightData=pcm.channels[1]??leftData;
+   if(!leftData||!rightData)continue;
+   // El PCM compacto usa enteros de 16 bits; Float32 ya está normalizado. Convertir antes de
+   // interpolar, aplicar efectos y limitar evita saturar la voz al reducir la memoria del proyecto.
+   const leftScale=leftData instanceof Int16Array?1/PCM_INT16_SCALE:1;
+   const rightScale=rightData instanceof Int16Array?1/PCM_INT16_SCALE:1;
+   const stretched=e.speed!==1&&e.speed>0
+    ?tempoState.read(e,pcm,mediaSeconds,p.fps,rate,Math.round((start+begin/rate-seconds(e.start))*rate),end-begin):null;
+   if(stretched)activeTempo.add(e.id);
    for(let n=begin;n<end;n++){
     const t=start+n/rate;
     // `sourceTime` aplica la inversión y el bucle del evento igual que en el vídeo; devuelve segundos.
-    const pos=sourceTime(e,ticks(t)-e.start,mediaSeconds,p.fps)*pcm.sampleRate;
+    const pos=stretched?0:sourceTime(e,ticks(t)-e.start,mediaSeconds,p.fps)*pcm.sampleRate;
     const k=Math.floor(pos),f=pos-k;
-    if(k<0||k>=pcm.channels[0].length)continue;
+    if(!stretched&&(k<0||k>=pcm.channels[0].length))continue;
     const gain=e.gain*envelope(e,ticks(t))*(e.invertPhase?-1:1);
     // «Canales» del menú del evento: qué se hace con el izquierdo y el derecho del material. La corriente del
     // material se lee por separado y luego se reparte, así «Sólo izquierdo» suena por los dos altavoces.
     const mode=e.channel??'both';
-    const leftData=pcm.channels[0],rightData=pcm.channels.length>1?pcm.channels[1]:pcm.channels[0];
-    const left=leftData[k]*(1-f)+(leftData[k+1]||0)*f,right=rightData[k]*(1-f)+(rightData[k+1]||0)*f;
+    const left=stretched?stretched[0][n-begin]:(leftData[k]*(1-f)+(leftData[k+1]||0)*f)*leftScale;
+    const right=stretched?stretched[1][n-begin]:(rightData[k]*(1-f)+(rightData[k+1]||0)*f)*rightScale;
     const pair:Record<string,[number,number]>={
      both:[left,right],
      left:[left,left],
@@ -98,6 +110,7 @@ export function mix(p:Project,library:MediaLibrary,start:number,count:number,rat
    target[1][n]+=dry[1][n]*gain*right;
   }
  }
+ tempoState.retain(activeTempo);
  // Los buses se suman al maestro con su nivel y su panorama (el silencio y el solo ya se aplicaron al enrutar).
  for(const bus of buses){
   const buffer=busBuffers.get(bus.id);
@@ -124,19 +137,23 @@ export function mix(p:Project,library:MediaLibrary,start:number,count:number,rat
  for(const channel of master)for(let i=0;i<channel.length;i++)channel[i]=Math.max(-1,Math.min(1,channel[i]));
  return master;
 }
+export const PREVIEW_SPEEDS: readonly number[] = [1, 1.25, 1.5, 1.75, 2];
+
 export class PlaybackAudio {
+ private clipTempo=new ClipTempoState();
  rate=1;private tempo:PreviewTempo|null=null;private tempoStart=0;
  ctx:AudioContext|null=null;nodes=new Set<AudioBufferSourceNode>();origin=0;position=0;scheduled=0;analyser:AnalyserNode|null=null;meter=new LoudnessMeter(48000,2);
  async start(position:number){this.stop();this.ctx ||= new AudioContext();await this.ctx.resume();if(!this.analyser||this.analyser.context!==this.ctx)this.analyser=this.ctx.createAnalyser();this.analyser.fftSize=256;this.analyser.connect(this.ctx.destination);this.origin=this.ctx.currentTime+.08;this.position=position;this.scheduled=position;this.meter=new LoudnessMeter(this.ctx.sampleRate,2);}
  // Relocate an already running clock synchronously: no resume promises can race.
  seek(position:number){
+  this.clipTempo.clear();
   for(const node of this.nodes){try{node.stop();}catch{}node.disconnect();}
   this.tempo=null;this.nodes.clear();this.position=position;this.scheduled=position;
   this.origin=(this.ctx?.currentTime??0)+.015;
   this.meter=new LoudnessMeter(this.ctx?.sampleRate??48000,2);
  }
  setRate(rate:number){
-  if(![1,1.5,1.75,2].includes(rate))return;
+  if(!PREVIEW_SPEEDS.includes(rate))return;
   if(rate===this.rate)return;
   const position=this.clock();this.rate=rate;
   if(this.ctx)this.seek(position);
@@ -145,20 +162,20 @@ export class PlaybackAudio {
  schedule(p:Project,library:MediaLibrary,end:number){
   if(!this.ctx||!this.analyser)return;
   const clock=this.clock();
-  if(this.scheduled<clock){this.scheduled=clock;this.tempo=null;}
+  if(this.scheduled<clock){this.scheduled=clock;this.tempo=null;this.clipTempo.clear();}
   if(this.rate!==1&&!this.tempo){this.tempoStart=this.scheduled;this.tempo=new PreviewTempo(p.sampleRate,this.rate,()=>[]);}
   if(this.tempo)this.tempo.read=(position,count)=>{
    const start=this.tempoStart+position/p.sampleRate;
    const available=Math.max(0,Math.min(count,Math.ceil((end-start)*p.sampleRate)));
    if(!available)return [new Float32Array(count),new Float32Array(count)];
-   const data=mix(p,library,start,available);
+   const data=mix(p,library,start,available,p.sampleRate,{tempo:this.clipTempo});
    return data.map(channel=>{const padded=new Float32Array(count);padded.set(channel);return padded;});
   };
   const until=Math.min(end,clock+.65*this.rate);
   while(this.scheduled<until){
    const count=Math.floor(Math.min(.25,end-this.scheduled)*p.sampleRate/this.rate);
    if(count<=0){this.scheduled=end;break;}
-   const data=this.tempo?this.tempo.take(count):mix(p,library,this.scheduled,count);
+   const data=this.tempo?this.tempo.take(count):mix(p,library,this.scheduled,count,p.sampleRate,{tempo:this.clipTempo});
    this.meter.push(data);
    const b=this.ctx.createBuffer(2,count,p.sampleRate);for(let c=0;c<2;c++)b.copyToChannel(data[c] as Float32Array<ArrayBuffer>,c);
    const node=this.ctx.createBufferSource();node.buffer=b;node.connect(this.analyser);
@@ -173,14 +190,14 @@ export class PlaybackAudio {
  reading():MeterReading{return this.meter.reading();}
  // Sonoridad integrada de un tramo del proyecto, mezclando por bloques para no tener todo en memoria.
  async loudness(p:Project,library:MediaLibrary,from:number,to:number,blockSeconds=2):Promise<number>{
-  const meter=new LoudnessMeter(p.sampleRate,2);
+  const meter=new LoudnessMeter(p.sampleRate,2),tempo=new ClipTempoState();
   for(let offset=from;offset<to;offset+=blockSeconds){
    const count=Math.ceil(Math.min(blockSeconds,to-offset)*p.sampleRate);
    if(count<=0)break;
-   meter.push(mix(p,library,offset,count));
+   meter.push(mix(p,library,offset,count,p.sampleRate,{tempo}));
   }
   return meter.reading().loudnessLufs;
  }
- stop(){this.tempo=null;for(const n of this.nodes){try{n.stop();}catch{}n.disconnect();}this.nodes.clear();this.analyser?.disconnect();}
+ stop(){this.clipTempo.clear();this.tempo=null;for(const n of this.nodes){try{n.stop();}catch{}n.disconnect();}this.nodes.clear();this.analyser?.disconnect();}
  dispose(){this.stop();void this.ctx?.close();this.ctx=null;this.analyser=null;}
 }

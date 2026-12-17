@@ -7,6 +7,12 @@ test('records, cleans, persists and exports voice; microphone stops after record
  await expect(dialog.getByLabel('Duración de la grabación')).not.toHaveText('00:00');await dialog.getByRole('button',{name:'Detener grabación'}).click();
  await expect(dialog.locator('audio')).toBeVisible();expect(await page.evaluate(()=>(window as any).micTracks.every((t:MediaStreamTrack)=>t.readyState==='ended'))).toBe(true);
  await dialog.getByText('Claridad de voz',{exact:true}).click();await page.waitForTimeout(400);await expect(dialog.locator('.voice-listen [role=status]')).toHaveCount(0,{timeout:60000});await expect(dialog.getByRole('button',{name:'Añadir a la línea del tiempo'})).toBeEnabled();
+ // «Solo mi voz» es un check: se puede quitar (vuelve a procesar sin aislamiento) y volver a poner.
+ const isolate=dialog.getByRole('checkbox',{name:/Solo mi voz/});await expect(isolate).toBeChecked();
+ await isolate.uncheck();await page.waitForTimeout(400);await expect(dialog.locator('.voice-listen [role=status]')).toHaveCount(0,{timeout:60000});
+ await isolate.check();await page.waitForTimeout(600);await expect(dialog.locator('.voice-listen [role=status]')).toHaveCount(0,{timeout:60000});
+ await expect(dialog.getByRole('button',{name:'Añadir a la línea del tiempo'})).toBeEnabled();
+ await expect(dialog.getByText(/No se pudo aislar/)).toHaveCount(0);
  await page.screenshot({path:'sinaloa-tauri/evidence/voice-recorder.png'});
  await dialog.getByRole('button',{name:'Añadir a la línea del tiempo'}).click();await expect(dialog).not.toBeVisible();await expect(page.locator('.timeline-event')).toHaveCount(1);
  const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('corte15-autosave-v1')||'{}'));

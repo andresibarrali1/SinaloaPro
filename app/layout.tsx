@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./editor.css";
+import "./windows.css";
+import "./workspace.css";
+import "./graphite.css";
 
 export const metadata: Metadata = {
   title: "Sinaloa Pro — Editor de vídeo",

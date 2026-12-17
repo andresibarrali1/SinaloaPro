@@ -14,10 +14,12 @@
 // los fotogramas clave.
 import { useMemo, useRef, useState } from 'react';
 import { Crop, Maximize2 } from 'lucide-react';
+import { guidePositions, snapAxis, type GuideMatch } from '@/lib/editor/preview-guides';
 import type { CropMask, Event, Project, Track, Transform } from '@/lib/editor/project';
 import { HANDLES, HandleId, applyMatrix, boxCorners, constrainAxis, contentBox, dragHandle, dragScale, handlePoint, maskOf, poseMatrix, toLocalDelta } from '@/lib/editor/pancrop';
 
 export type PreviewOverlayProps = {
+  guides?: boolean;
   project: Project;
   event: Event | null;                 // evento seleccionado, si hay uno
   track: Track | null;                 // pista seleccionada, si no hay evento
@@ -32,7 +34,8 @@ export type PreviewOverlayProps = {
   extraSelected?: number;
 };
 
-export function PreviewOverlay({ project, event, track, pose, source, onBegin, onEnd, onPose, onMask, onStatus, extraSelected = 0 }: PreviewOverlayProps) {
+export function PreviewOverlay({ guides, project, event, track, pose, source, onBegin, onEnd, onPose, onMask, onStatus, extraSelected = 0 }: PreviewOverlayProps) {
+  const [snap, setSnap] = useState<{ x?: GuideMatch; y?: GuideMatch }>({});
   const hostRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ handle: HandleId; startX: number; startY: number; pose: Transform; perPixel: number } | null>(null);
   const [active, setActive] = useState<HandleId | null>(null);
@@ -78,6 +81,15 @@ export function PreviewOverlay({ project, event, track, pose, source, onBegin, o
       // Con Mayús, la caja se mueve solo en horizontal o solo en vertical (el eje dominante): no queda chueca.
       const delta = constrainAxis(output, pointer.shiftKey);
       const next = dragHandle({ frame, source: source ?? frame, pose: current.pose, mask, handle: 'move', delta });
+      if (guides && !pointer.ctrlKey && !pointer.metaKey) {
+        const moved = boxCorners(box, frame, next.pose);
+        const xs = moved.map(p => p.x), ys = moved.map(p => p.y);
+        const x = pointer.shiftKey && !delta.x ? undefined : snapAxis(Math.min(...xs), Math.max(...xs), frame.width, current.perPixel, snap.x);
+        const y = pointer.shiftKey && !delta.y ? undefined : snapAxis(Math.min(...ys), Math.max(...ys), frame.height, current.perPixel, snap.y);
+        if (x) next.pose.x += x.offset / frame.width;
+        if (y) next.pose.y += y.offset / frame.height;
+        setSnap({ x, y });
+      } else if (snap.x || snap.y) setSnap({});
       onPose(next.pose, 'move');
       const others = extraSelected > 0 ? ` y ${extraSelected} elemento${extraSelected === 1 ? '' : 's'} más` : '';
       const straight = pointer.shiftKey ? ' · recto (Mayús)' : '';
@@ -97,14 +109,22 @@ export function PreviewOverlay({ project, event, track, pose, source, onBegin, o
   const end = (pointer: React.PointerEvent) => {
     if (!drag.current) return;
     drag.current = null;
+    setSnap({});
     setActive(null);
     onEnd?.();
     try { (pointer.currentTarget as HTMLElement).releasePointerCapture(pointer.pointerId); } catch { /* ya liberado */ }
   };
 
-  if ((!event && !track) || event?.kind === 'audio' || event?.locked) return null;
+  const grid = guides && <div className="preview-guides" aria-hidden="true">
+    {(['x','y'] as const).map(axis => guidePositions.map(value =>
+      <i key={axis + value} className={axis} data-center={value === .5} data-snap={snap[axis]?.guide === value}
+        style={{ [axis === 'x' ? 'left' : 'top']: `min(${value * 100}%, 100% - 1px)` }}/>
+    ))}
+  </div>;
+  if ((!event && !track) || event?.kind === 'audio' || event?.locked) return grid || null;
   return (
     <div className="preview-overlay" ref={hostRef}>
+      {grid}
       {canCrop && <span className="preview-modes" onPointerDown={pointer => pointer.stopPropagation()}>
         <button
           type="button"

@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {RENDER_PRESETS} from '../lib/editor/render-presets';
-test('render presets retain range and declare their outputs: MP3 is audio only, the rest keep video and audio',()=>{
+test('render presets retain range and declare their outputs: audio templates omit video',()=>{
  for(const preset of RENDER_PRESETS){
   const result={scope:'range',start:10,end:100,includeVideo:false,...preset.settings};
   assert.equal(result.scope,'range');assert.equal(result.start,10);assert.equal(result.end,100);
   assert.equal(result.includeAudio,true);
-  if(preset.settings.format==='mp3'){assert.equal(result.includeVideo,false);continue;}
+  if(preset.category==='Audio'){assert.equal(result.includeVideo,false);continue;}
   assert.equal(result.includeVideo,true);
   assert.ok(result.width!%2===0 && result.height!%2===0);
   assert.ok(result.width!<=3840 && result.height!<=2160);

@@ -3,6 +3,7 @@
 // los 7 segundos o al pulsar la X (también con Escape). Es informativa: el fondo deja pasar los clics, así que no
 // bloquea el trabajo si aparece. La casilla «Volver a mostrar» decide si vuelve a salir: al desmarcarla se guarda la
 // preferencia y la ventana ya no se abre sola (se recupera desde Ayuda → Ver la bienvenida).
+import {restoreWorkspaceWindow} from './workspace-windows';
 import { useEffect, useState } from 'react';
 import { mostrarBienvenida, recordarBienvenida } from '@/lib/editor/welcome-preference';
 
@@ -35,7 +36,7 @@ export function WelcomeSplash({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="welcome-splash" role="dialog" aria-modal="false" aria-label="Bienvenida a Sinaloa Pro" data-testid="bienvenida">
-      <div className="welcome-card">
+      <div className="welcome-card" ref={restoreWorkspaceWindow} data-window="welcome" >
         <button type="button" className="welcome-close" aria-label="Cerrar la bienvenida" title="Cerrar la bienvenida (se cierra sola en 7 s)" onClick={onClose}>
           ✕
         </button>

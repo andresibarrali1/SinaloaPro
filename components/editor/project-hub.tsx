@@ -3,6 +3,7 @@
 // bienvenida está desactivada) y desde Archivo → Inicio. Muestra el proyecto abierto para continuar, los proyectos
 // guardados en este equipo y los accesos para crear uno nuevo o abrir un archivo. Se puede cerrar con Escape, con la X
 // o con «Ir al editor».
+import {restoreWorkspaceWindow} from './workspace-windows';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Archive, Clock, Film, FolderOpen, Plus, Trash2, X } from 'lucide-react';
 import type { Project } from '@/lib/editor/project';
@@ -15,7 +16,7 @@ import {
 } from '@/lib/editor/project-library';
 import './project-hub.css';
 
-const PROJECT_FILE = /\.(snlpro|sinaloapro|corte15|xml|fcpxml|edl|veg)$/i;
+const PROJECT_FILE = /\.(snlpro|sinaloapro|corte15|xml|fcpxml|edl)$/i;
 
 export type ProjectHubProps = {
   current: Project;
@@ -152,7 +153,7 @@ export function ProjectHub({ current, currentId, onClose, onNew, onOpenProject, 
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
     if (!PROJECT_FILE.test(file.name)) {
-      setProblem('Para abrir un proyecto suelta un archivo .SNLPRO, .corte15, XML, EDL o .veg. Los vídeos y audios se importan ya dentro del editor.');
+      setProblem('Para abrir un proyecto suelta un archivo .SNLPRO, .corte15, XML o EDL. Los vídeos y audios se importan ya dentro del editor.');
       return;
     }
     setProblem('');
@@ -167,7 +168,7 @@ export function ProjectHub({ current, currentId, onClose, onNew, onOpenProject, 
       onDrop={drop}
       data-testid="project-hub"
     >
-      <div className="project-hub-panel" role="dialog" aria-modal="true" aria-labelledby="hub-title">
+      <div className="project-hub-panel" ref={restoreWorkspaceWindow} data-window="project-hub" role="dialog" aria-modal="false" aria-labelledby="hub-title">
         <header className="hub-header">
           <img className="hub-logo" src="/icons/icon-192.png?v=s-pro-3" width="52" height="52" alt="" />
           <div className="hub-heading">
@@ -193,7 +194,7 @@ export function ProjectHub({ current, currentId, onClose, onNew, onOpenProject, 
               <span className="hub-action-icon" aria-hidden="true"><FolderOpen size={21} /></span>
               <span className="hub-action-text">
                 <strong>Abrir proyecto</strong>
-                <small>.SNLPRO, .corte15, XML, EDL o .veg.</small>
+                <small>.SNLPRO, .corte15, XML o EDL.</small>
               </span>
             </button>
           </section>

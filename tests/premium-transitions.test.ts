@@ -10,7 +10,7 @@ import {TRANSITION_GROUP,TRANSITION_LABEL,TRANSITION_NOTE,TRANSITION_KINDS,isGeo
 
 const factory=(width:number,height:number)=>createCanvas(width,height) as unknown as HTMLCanvasElement;
 const SIZE=64;
-const PREMIUM:TransitionKind[]=['zoom-blur','flip-3d','whip-left','diagonal-wipe','split-open','glitch-slices','light-leak','film-burn','flash-black'];
+const PREMIUM:TransitionKind[]=['silk-wave','prism-iris','pixel-bloom','cascade','aurora-sweep','vinyl-spin','zoom-blur','flip-3d','whip-left','diagonal-wipe','split-open','glitch-slices','light-leak','film-burn','flash-black'];
 
 function overlap(kind:TransitionKind){
  const project=newProject();project.width=SIZE;project.height=SIZE;
@@ -32,7 +32,20 @@ const blue=(p:[number,number,number])=>p[2]>180&&p[0]<80;
 const red=(p:[number,number,number])=>p[0]>180&&p[2]<80;
 const warm=(p:[number,number,number])=>p[0]>p[2]+20;
 
-test('catálogo premium: nueve transiciones con nombre, familia y nota honesta',()=>{
+test('las seis nuevas transiciones revelan progresivamente ambos clips',async()=>{
+ for(const kind of PREMIUM.slice(0,6)){
+  const coverage=[];
+  for(const time of [1.01,1.5,1.99]){
+   const {data}=await render(kind,time);
+   let pixels=0;
+   for(let i=0;i<data.length;i+=4)if(data[i+2]>data[i])pixels++;
+   coverage.push(pixels/(SIZE*SIZE));
+  }
+  assert.ok(coverage[0]<.05&&coverage[1]>.1&&coverage[1]<.9&&coverage[2]>.95,kind+' '+coverage);
+ }
+});
+
+test('catálogo premium: quince transiciones con nombre, familia y nota honesta',()=>{
  for(const kind of PREMIUM){
   assert.ok(TRANSITION_KINDS.includes(kind),`${kind} no está en el catálogo`);
   assert.ok(TRANSITION_LABEL[kind]);

@@ -1,4 +1,6 @@
 'use client';
+import {restoreWorkspaceWindow} from './workspace-windows';
+import {useRecordingIndicator} from './recording-indicator';
 // Grabadora de pantalla de Sinaloa Pro: comparte una ventana o la pantalla completa, mezcla el micrófono con el sonido
 // del escritorio (cada uno con su volumen y su silencio) y deja guardar el vídeo o añadirlo a la línea de tiempo en la
 // posición de la aguja. La captura es local: nada sale de este equipo salvo que el usuario lo pida.
@@ -80,7 +82,7 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
  const alive=useRef(true),closing=useRef(false),chunks=useRef<Blob[]>([]);
  const display=useRef<MediaStream|null>(null),mic=useRef<MediaStream|null>(null);
  const context=useRef<AudioContext|null>(null),destination=useRef<MediaStreamAudioDestinationNode|null>(null);
- const micNodes=useRef<AudioNode[]>([]),micGate=useRef<AudioWorkletNode|null>(null),micGain=useRef<GainNode|null>(null),micAnalyser=useRef<AnalyserNode|null>(null);
+ const micNodes=useRef<AudioNode[]>([]),micDenoise=useRef<AudioWorkletNode|null>(null),micGate=useRef<AudioWorkletNode|null>(null),micGain=useRef<GainNode|null>(null),micAnalyser=useRef<AnalyserNode|null>(null);
  const desktopSource=useRef<MediaStreamAudioSourceNode|null>(null),desktopGain=useRef<GainNode|null>(null),desktopAnalyser=useRef<AnalyserNode|null>(null);
  const recorder=useRef<MediaRecorder|null>(null),clockTimer=useRef<(()=>void)|null>(null),meterTimer=useRef<ReturnType<typeof setInterval>|null>(null);
  const live=useRef<HTMLVideoElement|null>(null),urlRef=useRef(''),elapsedRef=useRef(0),tickRef=useRef<(seconds:number)=>void>(()=>{});
@@ -110,7 +112,7 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
   const next=defaultScreenSettings();
   settingsRef.current=next;setSettings(next);
   saveScreenSettings(next);
-  if(phase==='ready'&&mic.current)void rebuildMic(next.filters);
+  if((phase==='ready'||phase==='review')&&mic.current)void rebuildMic(next.filters);
  }
 
  /** Suelta el micrófono y el audio del escritorio (las fuentes y sus controles de ganancia). */
@@ -127,19 +129,31 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
  /** Desconecta la cadena del micrófono (puerta, EQ, compresor, medidor y ganancia), sin parar su pista. */
  function disconnectMic(){
   for(const node of micNodes.current)node.disconnect();
-  micNodes.current=[];micGate.current=null;micGain.current=null;micAnalyser.current=null;
+  micNodes.current=[];micDenoise.current=null;micGate.current=null;micGain.current=null;micAnalyser.current=null;
  }
 
  /**
-  * Cadena del micrófono: puerta de ruido (AudioWorklet) → claridad (paso alto, presencia y paso bajo) → voz uniforme
-  * (compresor) → medidor → volumen. Los filtros se aplican en vivo y solo a la voz; el audio del escritorio no pasa
-  * por ellos.
+  * Cadena del micrófono: aislador de voz (AudioWorklet, «Solo mi voz») → compuerta fina de respiraciones → claridad
+  * (paso alto, presencia y paso bajo) → voz uniforme (compresor) → medidor → volumen. Los filtros se aplican en vivo
+  * y solo a la voz; el audio del escritorio no pasa por ellos.
   */
  async function connectMicChain(input:MediaStream,audio:AudioContext,out:MediaStreamAudioDestinationNode,settings:MicFilters){
   const nodes:AudioNode[]=[];
   const source=audio.createMediaStreamSource(input);
   nodes.push(source);
   let tail:AudioNode=source;
+  if(settings.noise){
+   if(!audio.audioWorklet){setMicNote('Este navegador no permite aislar la voz en vivo; la toma se graba sin filtros.');}
+   else{
+    try{
+     await audio.audioWorklet.addModule('/worklets/mic-denoise.js');
+     if(!alive.current||context.current!==audio){source.disconnect();return;}
+     const node=new AudioWorkletNode(audio,'mic-denoise',{channelCount:1,channelCountMode:'explicit'});
+     node.parameters.get('threshold')!.value=settings.threshold;
+     tail.connect(node);tail=node;nodes.push(node);micDenoise.current=node;
+    }catch{setMicNote('No se pudo cargar el aislador de voz en vivo; la toma se graba sin ese filtro.');}
+   }
+  }
   const gate=micGateSettings(settings);
   if(gate){
    if(!audio.audioWorklet){setMicNote('Este navegador no permite filtrar el micrófono en vivo; la toma se graba sin filtros.');}
@@ -166,7 +180,7 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
    tail.connect(compressor);tail=compressor;nodes.push(compressor);
   }
   const analyser=audio.createAnalyser(),gain=audio.createGain();
-  analyser.fftSize=1024;gain.gain.value=mixGain(micVolume,micMuted);
+  analyser.fftSize=1024;gain.gain.value=mixGain(settingsRef.current.micVolume,settingsRef.current.micMuted);
   tail.connect(analyser);analyser.connect(gain);gain.connect(out);
   nodes.push(analyser,gain);
   micNodes.current=nodes;micGain.current=gain;micAnalyser.current=analyser;
@@ -183,7 +197,7 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
  function toggleFilter(key:'noise'|'breaths'|'clarity'|'even',value:boolean){
   const next={...filters,[key]:value};
   updateSettings({filters:next});
-  if(phase==='ready')void rebuildMic(next);
+  if(phase==='ready'||phase==='review')void rebuildMic(next);
  }
 
  function changeThreshold(value:number){
@@ -194,6 +208,7 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
    micGate.current.parameters.get('threshold')!.value=gate.threshold;
    micGate.current.parameters.get('release')!.value=gate.release;
   }
+  if(micDenoise.current)micDenoise.current.parameters.get('threshold')!.value=next.threshold;
  }
 
  /** Suelta la compartición de pantalla y todo el audio, sin tocar la grabación ya terminada. */
@@ -247,34 +262,15 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
   }catch(error){if(alive.current)setMicNote(`Sin micrófono: ${microphoneError(error)}`);}
  }
 
- async function changeCursorFollow(enabled:boolean){
-  if(phase!=='idle'&&phase!=='ready')return;
+ function changeCursorFollow(enabled:boolean){
+  if(phase!=='idle'&&phase!=='ready'&&phase!=='recording')return;
+  if(phase==='recording'&&!followed.current)return;
   setError('');
   updateSettings({followCursor:enabled,surface:enabled?'monitor':surface});
-  if(phase!=='ready'||!display.current)return;
-  followed.current?.stop();followed.current=null;
-  if(!enabled){
-   if(live.current){live.current.srcObject=display.current;void live.current.play().catch(()=>{});}
-   return;
-  }
-  const source=display.current;
-  if(source.getVideoTracks()[0]?.getSettings().displaySurface!=='monitor'){
+  if(phase==='ready'&&!followed.current&&enabled){
    releaseSource();setPhase('idle');setNote('Seguimiento activado. Elige una pantalla completa para continuar.');return;
   }
-  setPhase('requesting');
-  try{
-   const monitor=monitors[monitorIndex];
-   if(!monitor)throw new Error('No se pudo identificar el monitor. Cierra y vuelve a abrir Grabar pantalla.');
-   const result=await followCursor(source,monitor,fps,()=>settingsRef.current.cursorZoom,message=>{
-    if(!alive.current)return;setError(message);const take=recorder.current;
-    if(take&&take.state!=='inactive'){take.stop();releaseSource();}else{releaseSource();setPhase('idle');}
-   });
-   if(!alive.current||closing.current||display.current!==source){result.stop();return;}
-   followed.current=result;setPhase('ready');setNote('Seguimiento activado. Ajusta el zoom y pulsa Grabar.');
-  }catch(error){
-   if(!alive.current)return;
-   updateSettings({followCursor:false});setPhase('ready');setError(error instanceof Error?error.message:'No se pudo activar el seguimiento.');
-  }
+  if(phase!=='idle')setNote(enabled?(phase==='ready'?'Seguimiento activado. Ajusta el zoom y pulsa Grabar.':'Seguimiento del cursor activado.'):'Se graba la pantalla completa sin zoom.');
  }
 
  async function configureCursor(){
@@ -313,7 +309,8 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
     const settings=videoTrack.getSettings();
     setCapture({width:settings.width??0,height:settings.height??0});
    }
-   if(settings.followCursor){
+   const fullMonitor=videoTrack?.getSettings().displaySurface==='monitor';
+   if(settings.followCursor||(canFollow&&fullMonitor&&monitors[monitorIndex])){
     if(!canFollow)throw new Error('Abre Sinaloa Pro de escritorio para seguir el cursor fuera del editor.');
     if(videoTrack?.getSettings().displaySurface!=='monitor')throw new Error('Para seguir el cursor, comparte una pantalla completa, no una ventana ni una pestaña.');
     const monitor=monitors[monitorIndex];
@@ -322,7 +319,7 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
      if(!alive.current)return;setError(message);
      const take=recorder.current;if(take&&take.state!=='inactive'){take.stop();releaseSource();}
      else {releaseSource();setPhase('idle');}
-    });
+    },()=>settingsRef.current.followCursor);
     if(!alive.current||closing.current){result.stop();return;}
     followed.current=result;
    }
@@ -443,9 +440,16 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
  function requestClose(){if(phase==='idle'){onClose();return;}setDiscard(true);}
  function discardAndClose(){closing.current=true;releaseSource();if(recorder.current&&recorder.current.state!=='inactive'){recorder.current.onstop=null;recorder.current.stop();}onClose();}
 
+ const cursorAvailable=!!followed.current&&(phase==='ready'||phase==='recording');
+ const cursorControl=cursorAvailable?<button type="button" className="live-cursor-toggle"
+   aria-pressed={settings.followCursor} title={settings.followCursor?'Desactivar y mostrar la pantalla completa':'Activar seguimiento del cursor'}
+   onClick={()=>changeCursorFollow(!settingsRef.current.followCursor)}>
+   <MousePointer2 size={15}/>{settings.followCursor?'Desactivar seguimiento':'Activar seguimiento'}
+ </button>:null;
+ useRecordingIndicator(phase==='recording',paused,'screen',pauseRecording,resumeRecording,()=>{const take=recorder.current;if(take&&take.state!=='inactive')take.stop();},cursorAvailable?settings.followCursor:undefined,changeCursorFollow);
  const active=phase==='recording',working=phase==='requesting'||phase==='saving';
  const activeFilters=[filters.noise,filters.breaths,filters.clarity,filters.even].filter(Boolean).length;
- const filterRow=(key:'noise'|'breaths'|'clarity'|'even',label:string,description:string)=><label className="screen-filter"><input type="checkbox" checked={filters[key]} disabled={active||working} onChange={event=>toggleFilter(key,event.target.checked)}/><span><strong>{label}</strong><small>{description}</small></span></label>;
+ const filterRow=(key:'breaths'|'clarity'|'even',label:string,description:string)=><label className="screen-filter"><input type="checkbox" checked={filters[key]} disabled={active||working} onChange={event=>toggleFilter(key,event.target.checked)}/><span><strong>{label}</strong><small>{description}</small></span></label>;
  const muteRow=(kind:'mic'|'desktop')=>{
   const isMic=kind==='mic',muted=isMic?micMuted:desktopMuted;
   const volume=isMic?micVolume:desktopVolume;
@@ -461,9 +465,9 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
   </div>;
  };
 
- return <><Dialog open={!minimized} onOpenChange={open=>{if(!open&&!minimized&&!working)requestClose();}}><DialogContent className="editor-dialog voice-recorder screen-recorder" showCloseButton={!working} aria-describedby="screen-description">
+ return <><Dialog modal={false} open={!minimized} onOpenChange={open=>{if(!open&&!minimized&&!working)requestClose();}}><DialogContent ref={restoreWorkspaceWindow} data-window="screen-recorder" className="editor-dialog voice-recorder screen-recorder" showCloseButton={!working} aria-describedby="screen-description">
   <DialogTitle><ScreenShare size={20}/> Grabar pantalla<button type="button" className="recorder-minimize" aria-label="Minimizar grabador" title="Minimizar grabador" onClick={()=>setMinimized(true)}><Minus size={18}/></button></DialogTitle>
-  <DialogDescription id="screen-description">Comparte una ventana o la pantalla completa, mezcla el micrófono con el sonido del escritorio y guarda el vídeo o llévalo a la línea de tiempo. Todo se procesa en este equipo.</DialogDescription>
+  <DialogDescription id="screen-description">Comparte una ventana o la pantalla completa, aísla tu voz para que no se oiga el fondo y guarda el vídeo o llévalo a la línea de tiempo. Todo se procesa en este equipo.</DialogDescription>
   <div className="screen-recorder-grid">
    <section className="screen-capture">
     <div className="screen-fields">
@@ -476,8 +480,9 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
     </div>
     <section className="screen-cursor-settings" aria-label="Cursor del mouse">
      <h3><MousePointer2 size={17}/> Cursor del mouse</h3>
-     <label className="screen-follow-check"><input type="checkbox" checked={settings.followCursor} disabled={(phase!=='idle'&&phase!=='ready')||!canFollow} onChange={e=>void changeCursorFollow(e.target.checked)}/> Seguimiento del cursor</label>
+     <label className="screen-follow-check"><input type="checkbox" checked={settings.followCursor} disabled={!canFollow||(!cursorAvailable&&phase!=='idle'&&phase!=='ready')} onChange={e=>void changeCursorFollow(e.target.checked)}/> Seguimiento del cursor</label>
      {!canFollow&&<small>El seguimiento fuera del navegador está disponible en la aplicación de escritorio.</small>}
+     {canFollow&&!settings.followCursor&&monitors.length>1&&phase==='idle'&&<label>Monitor para seguimiento<select value={monitorIndex} onChange={e=>setMonitorIndex(Number(e.target.value))}>{monitors.map((m,i)=><option key={i} value={i}>{m.name} · {m.width} × {m.height}</option>)}</select></label>}
      {settings.followCursor&&<>
       <label>Zoom de la grabación: <strong>{settings.cursorZoom.toFixed(1)}×</strong><input aria-label="Zoom del seguimiento" type="range" min={1} max={4} step={.1} value={settings.cursorZoom} disabled={working||phase==='review'} onChange={e=>updateSettings({cursorZoom:Number(e.target.value)})}/></label>
       <small>1× muestra toda la pantalla. Con más zoom, el encuadre se desplaza suavemente cuando el cursor sale de la zona central. Los cambios de zoom también son graduales.</small>
@@ -511,14 +516,14 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
    <section className="screen-audio">
     <h3>Audio de la grabación</h3>
     <p className="screen-audio-note">Los volúmenes y los silencios solo afectan a lo que se graba; el sonido de tu equipo no cambia.</p>
+    <label className={`screen-isolate ${filters.noise?'is-on':''}`}><input type="checkbox" checked={filters.noise} disabled={active||working} onChange={event=>toggleFilter('noise',event.target.checked)}/><span><strong>Solo mi voz — eliminar todo el ruido de fondo</strong><small>Aísla tu voz en vivo: ventilador, aire, teclado y ruido constante quedan fuera, y en las pausas no se oye nada. La música o las voces de fondo se reducen mucho. Actúa solo sobre el micrófono; si el escritorio suena, bájalo o siléncialo abajo.</small></span></label>
+    {filters.noise&&<label className="screen-threshold">Umbral de voz: {filters.threshold} dB<input aria-label="Umbral de voz del micrófono" type="range" min={-60} max={-25} step={1} value={filters.threshold} disabled={active||working} onChange={event=>changeThreshold(Number(event.target.value))}/></label>}
     <label>Micrófono<select value={device} disabled={active||working} onChange={event=>changeMicrophone(event.target.value)}><option value="">Predeterminado del sistema</option><option value="none">Sin micrófono</option>{devices.filter(item=>item.deviceId&&item.deviceId!=='default').map((item,index)=><option key={item.deviceId} value={item.deviceId}>{item.label||`Micrófono ${index+1}`}</option>)}</select></label>
     {muteRow('mic')}
     {micNote&&<p className="screen-mic-note" role="status">{micNote}</p>}
     <button type="button" className="screen-filters-toggle" aria-expanded={filtersOpen} disabled={working} onClick={()=>setFiltersOpen(value=>!value)}><SlidersHorizontal size={14}/> Filtros de micrófono <span className="screen-filter-count">{activeFilters}</span></button>
     {filtersOpen&&<div className="screen-filters">
-     {filterRow('noise','Quitar ruido de fondo','Atenúa el ruido constante que queda por debajo del umbral.')}
-     {filterRow('breaths','Quitar respiraciones','Cierra la puerta entre frases para cortar el aire.')}
-     {filters.noise&&<label className="screen-threshold">Umbral de ruido: {filters.threshold} dB<input aria-label="Umbral de ruido del micrófono" type="range" min={-60} max={-25} step={1} value={filters.threshold} disabled={active||working} onChange={event=>changeThreshold(Number(event.target.value))}/></label>}
+     {filterRow('breaths','Quitar respiraciones','Cierra la compuerta entre frases para cortar el aire.')}
      {filterRow('clarity','Claridad de voz','Quita retumbe y realza la voz.')}
      {filterRow('even','Voz uniforme','Suaviza las diferencias de volumen.')}
      <p className="screen-audio-note">Los filtros se aplican en vivo solo al micrófono; el audio del escritorio no pasa por ellos.</p>
@@ -532,6 +537,7 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
    :<footer>
     {phase!=='recording'&&<button type="button" className="screen-reset" onClick={resetSettings} disabled={working}>Restablecer ajustes</button>}
     <button disabled={working} onClick={requestClose}>Cerrar</button>
+    {cursorControl}
     {phase==='ready'&&<button type="button" className="voice-primary" onClick={startRecording}><ScreenShare size={15}/> Grabar</button>}
     {active&&<>
      <button type="button" className="voice-pause" onClick={paused?resumeRecording:pauseRecording}>{paused?<Play size={15}/>:<Pause size={15}/>} {paused?'Reanudar':'Pausar'}</button>
@@ -544,5 +550,5 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
      <button type="button" className="voice-primary" disabled={!result||working} onClick={()=>void insertIntoTimeline()}>Añadir a la línea del tiempo</button>
     </>}
    </footer>}
- </DialogContent></Dialog>{minimized&&<RecorderDock kind="screen" elapsed={elapsed} recording={active} paused={paused} status={error?'Revisa el grabador':active?(paused?'En pausa':'Grabando'):phase==='review'?'Toma lista':working?'Procesando…':'Listo para grabar'} onRestore={()=>setMinimized(false)} onPause={paused?resumeRecording:pauseRecording} onStop={()=>{stopRecording();setMinimized(false);}}/>}</>;
+ </DialogContent></Dialog>{minimized&&<RecorderDock cursorControl={cursorControl} kind="screen" elapsed={elapsed} recording={active} paused={paused} status={error?'Revisa el grabador':active?(paused?'En pausa':'Grabando'):phase==='review'?'Toma lista':working?'Procesando…':'Listo para grabar'} onRestore={()=>setMinimized(false)} onPause={paused?resumeRecording:pauseRecording} onStop={()=>{stopRecording();setMinimized(false);}}/>}</>;
 }

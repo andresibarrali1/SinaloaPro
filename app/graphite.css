@@ -1,0 +1,268 @@
+/* El gris de la muestra es la superficie base en las tres entradas de la app. */
+:root {
+  --graphite: #212121;
+  --raised: #292929;
+  --inset: #191919;
+  --line: #414141;
+  --detail: #83bfff;
+  --selection: #214971;
+}
+body, .boot { background: var(--graphite) }
+.editor {
+  --base: var(--graphite);
+  --panel: var(--graphite);
+  --bar: var(--raised);
+  --edge: var(--line);
+  --ink: #f0f0f0;
+  --subtle: #bebebe;
+  --blue: var(--detail);
+  --active: var(--selection);
+  scrollbar-color: #515151 var(--inset);
+}
+.editor :is(.workspace-header,.media-tree,.media-grid,.media-meta,.preview-meta,.timeline-side,
+  .vegas-toolbar,.bottom-toolbar,.track-header:not(.selected),.timeline-scrollbar,.add-track,.goto-timecode,
+  .ruler,.big-timecode,.statusbar,.catalog,.splitter:not(:hover)) {
+  background-color: var(--graphite);
+}
+.editor :is(.workspace-header,.statusbar,.media-meta,.preview-meta,.bottom-toolbar,.vegas-toolbar,.timeline-scrollbar) { border-color: var(--line) }
+.editor .workspace-header .menubar { border-color: var(--line) }
+.editor .project-filename, .editor .workspace-header .menu-label:not(:hover,[data-state=open]), .editor .statusbar { color: #d5d5d5 }
+.editor .workspace-header .local-label { color: var(--blue) }
+.editor .splitter:not(:hover), .editor .monitor { background: #151515 }
+.editor .panel-tabs { background: var(--graphite) !important }
+.editor .toolbar .voice-launch, .editor .panel-toolbar .ai-button,
+.editor .track-video-buttons button:not(.active), .editor .track-label button[aria-pressed=false],
+.editor .media-item:not(.selected,.missing), .editor .catalog:not(.audio-preset-panel) button:not(:hover,[aria-pressed=true]) {
+  background-color: #303030; border-color: #484848; color: #eee;
+}
+.editor .toolbar .voice-launch svg, .editor .media-tree button svg { stroke: var(--blue) }
+.editor .empty-library { background: #262626; border-color: #476485 }
+.editor :is(.panel-toolbar,.preview-transport,.toolbar,.vegas-toolbar,.bottom-toolbar) :is(.compact-select,select,.search,.range-button),
+.editor .goto-timecode input { background: var(--inset) !important; border-color: #484848 !important }
+.editor .track-lane:not(.selected,.drop-target) { background-color: var(--graphite) }
+.editor .track-lane { background-image: linear-gradient(to right,#363636 1px,transparent 1px); border-bottom-color: #404040 }
+.editor .ruler { background-image: repeating-linear-gradient(to right,#666 0 1px,transparent 1px 7px); border-color: var(--line) }
+.editor .timeline-scrollbar input[type=range] { background: var(--inset) }
+/* El color heredado fuerza la barra nativa en Chromium y anula ::-webkit-scrollbar. */
+@supports selector(::-webkit-scrollbar) {
+  .editor .timeline-viewport .timeline-scroll { scrollbar-color: auto; scrollbar-width: auto }
+  .editor .timeline-scroll::-webkit-scrollbar { width: 13px; height: 0; background: var(--inset) }
+  .editor .timeline-scroll::-webkit-scrollbar-thumb { background: #565656; border: 2px solid var(--inset); border-radius: 8px }
+  .editor .timeline-scroll::-webkit-scrollbar-thumb:hover { background: #777 }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .editor .timeline-scrollbar { display: none }
+}
+.editor .ruler-tick, .editor .track-level, .editor .pan-label { color: #d0d0d0 }
+.editor .big-timecode { border-color: var(--line); color: var(--detail) }
+.editor :is(.separator,.toolbar-sep) { background: var(--line) }
+.editor .timeline-side { border-color: #111 }
+.editor .toolbar .render-button:enabled { background: #276fc8; border-color: #569df1 }
+
+body .editor-dialog:not(.floating-dialog)[data-slot=dialog-content],
+body .editor-dialog .pan-crop-window, body .ec-window[role=dialog],
+body .workspace-menu, body .workspace-menu-subpanel, body .editor-menu[data-slot],
+body .compact-options, body .tracking-dialog, body .project-hub-panel[role=dialog],
+body .welcome-splash .welcome-card, body .render-success .render-success-card, body .recorder-dock {
+  background: var(--graphite) !important;
+  border-color: #494949 !important;
+  scrollbar-color: #565656 var(--inset);
+}
+.editor-dialog[data-slot] :is(.fx-heading,.fx-preview-pane,.fx-navigation,.chroma-controls,.titles-preview-pane,
+  .resource-nav,.render-rail,.render-section,.render-summary,.render-progress,.render-hero,.render-body,
+  .voice-recorder-grid>section,.voice-level,.screen-settings,.sound-removal-wave,.mixer-strip:not(.master),
+  .fx-parameter,.property-group,.settings-section,.param-group,.pan-crop-titlebar) {
+  background: var(--raised);
+  border-color: var(--line);
+}
+.editor-dialog[data-slot] :is(.fx-stack,.fx-navigation,.fx-quick-actions,.fx-looks,.effects-catalog,
+  .render-studio,.save-options,.dialog-actions) button:not([data-slot],.active,.primary-action,.danger-action,.render-cta,.fx-done,.resource-done,.titles-done,.voice-primary,.voice-stop,.voice-pause,[aria-pressed=true],:hover) {
+  background-color: #333; border-color: #505050;
+}
+.editor-dialog[data-slot]:not(.floating-dialog) :is(input:not([type=range],[type=color],[type=checkbox],[type=radio]),textarea,select,.compact-select) {
+  background: var(--inset) !important;
+  border-color: #505050 !important;
+}
+.editor-dialog[data-slot] :is(.track-options,.attribute-groups) .check:not(:has([data-state=checked])) { background: #303030 }
+.editor-dialog :is(.fx-heading,.effect-card header,.dialog-actions,.fx-actions) { border-color: var(--line) }
+.editor-dialog .fx-handle svg, .editor-dialog [data-slot=dialog-title] > svg { color: var(--detail) }
+.project-hub .hub-header, .project-hub .hub-action:not(:hover), .project-hub .hub-project:not(:hover) {
+  background: var(--raised); border-color: var(--line);
+}
+.project-hub-panel::after { background: none }
+.editor .workspace-menu-item:not(:hover,:focus-visible,.checked) { background: var(--graphite) }
+
+/* Solo la superficie de cada ventana recibe los clics. */
+body :is(.welcome-splash,.project-hub,.render-success,.tracking-overlay) {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+  animation: none;
+}
+body :is(.welcome-card,.project-hub-panel,.render-success-card,.tracking-dialog) { pointer-events: auto }
+body :is(.welcome-card,.project-hub-panel,.render-success-card,.tracking-dialog,.editor-dialog:not(.floating-dialog)) {
+  resize: both;
+  animation: none !important;
+  overflow: auto;
+  max-height: calc(100dvh - 8px);
+  min-width: min(340px,96vw);
+  min-height: min(170px,90dvh);
+  overscroll-behavior: contain;
+}
+body .editor-dialog:not(.floating-dialog)[data-slot] {
+  max-height: calc(100dvh - 8px);
+  align-content: start;
+  box-shadow: 0 14px 40px #0009, inset 0 1px #ffffff0d !important;
+}
+body .editor-dialog.fx-floating[data-slot] { align-content: stretch }
+body [data-resized=true]:is(.editor-dialog,.welcome-card,.project-hub-panel,.render-success-card,.tracking-dialog) {
+  max-width: calc(100vw - 4px) !important;
+  max-height: calc(100dvh - 4px) !important;
+  overflow: auto !important;
+}
+body .editor-dialog[data-resized=true]:has(.render-studio) { grid-template-rows: minmax(0,1fr); align-content: stretch }
+.editor-dialog[data-resized=true] .render-studio { height: 100%; min-height: 360px; min-width: 610px }
+.editor-dialog[data-resized=true]:has(.resource-inspector,.titles-modern) {
+  grid-template-rows: auto minmax(0,1fr); align-content: stretch;
+}
+.editor-dialog[data-resized=true] :is(.resource-inspector,.titles-modern) { height: 100%; min-height: 320px; max-height: none }
+body .editor-dialog[data-resized=true].fx-floating { min-width: 410px; min-height: 410px }
+body .editor-dialog[data-resized=true] .fx-workspace { min-height: 270px }
+body :is(.editor-dialog:not(.floating-dialog) > [data-slot=dialog-title],.render-hero,.tracking-dialog h2,
+  .hub-header,.welcome-title,.welcome-brand,.render-success-title,.render-success-check) {
+  cursor: grab; user-select: none; touch-action: none;
+}
+body :is(.editor-dialog:not(.floating-dialog) > [data-slot=dialog-title],.render-hero,.tracking-dialog h2,
+  .hub-header,.welcome-title,.welcome-brand,.render-success-title,.render-success-check):active { cursor: grabbing }
+body :is(.editor-dialog:not(.floating-dialog),.welcome-card,.project-hub-panel,.render-success-card,.tracking-dialog)::-webkit-resizer {
+  background: linear-gradient(135deg,transparent 38%,#78bafa 39% 45%,transparent 46% 56%,#78bafa 57% 63%,transparent 64%);
+}
+body .editor-dialog:not(.floating-dialog) > [data-slot=dialog-title]:not(.sr-only):not(.fx-handle)::after {
+  content: ''; height: 8px; width: 26px; flex: none; opacity: .7;
+  background: repeating-linear-gradient(#8f9eb0 0 1px,transparent 1px 3px);
+}
+body .editor-dialog[data-slot=dialog-content] { transition: none !important }
+body .editor-dialog[data-window="project"][data-resized=true] { grid-template-columns: repeat(auto-fit,minmax(min(370px,100%),1fr)) }
+body .editor-dialog[data-window="project"][data-resized=true] > :is(h2,p) { grid-column: 1/-1 }
+body .editor-dialog[data-resized=true] .form-grid { min-width: 0 }
+body .editor-dialog[data-resized=true] .settings-section .form-grid { grid-template-columns: repeat(auto-fit,minmax(min(170px,100%),1fr)) }
+body .editor-dialog[data-resized=true] .settings-section .form-grid .field:last-child { grid-column: 1/-1 }
+body .editor-dialog[data-resized=true] :is(.titles-modern,.resource-inspector) { min-width: 620px }
+body .editor-dialog[data-resized=true] .render-studio { min-width: 760px }
+body .editor-dialog[data-resized=true]:has(.titles-modern,.resource-inspector) { align-content: stretch }
+body .editor-dialog .render-studio .render-section, body .editor-dialog .render-studio .render-rail, body .editor-dialog .render-studio .render-footer,
+body .editor-dialog .voice-recorder-grid > div, body .editor-dialog .resource-heading, body .editor-dialog .titles-fields, body .editor-dialog .resource-actions,
+body .editor-dialog .render-studio .render-panel { background-color: var(--raised); border-color: var(--line) }
+body .editor-dialog :is(.fx-parameter,.chroma-controls,.fx-preview-pane) { border-color: #454545 }
+body .editor-dialog .fx-preview-stage[data-picking=true] { background: repeating-conic-gradient(#333 0 25%,#222 0 50%) 0/16px 16px }
+body .editor-dialog .fx-navigation button[aria-pressed=true] { background-color: var(--selection) !important }
+body .editor-dialog .fx-actions .fx-done { background-color: #276fc8 !important; border-color: #569df1 !important }
+
+.editor .preview-panel { container-type: inline-size }
+.editor .panel-toolbar .guide-toggle {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  height: 25px; padding: 0 7px; border: 1px solid #555; border-radius: 5px;
+  background: #262626; color: #ddd; cursor: pointer; font-size: 12px;
+}
+.editor .panel-toolbar .guide-toggle[aria-pressed=true] {
+  background: #21446a; border-color: #508ecb; color: #e2f2ff;
+}
+.editor .panel-toolbar .guide-toggle:hover { border-color: #8dcaff }
+@container (max-width: 475px) { .preview-panel-name { display: none } }
+@container (max-width: 380px) { .guide-toggle span { display: none } }
+
+.preview-guides { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2 }
+.monitor-picking .preview-guides { display: none }
+.preview-guides i {
+  position: absolute; border: 0 dashed rgba(133,204,255,.68);
+  filter: drop-shadow(0 0 1px #000a);
+}
+.preview-guides .x { top: 0; bottom: 0; border-left-width: 1px }
+.preview-guides .y { left: 0; right: 0; border-top-width: 1px }
+.preview-guides i[data-center=true] { border-style: solid }
+.preview-guides i[data-snap=true] {
+  border-style: solid; border-color: #b5efff; box-shadow: 0 0 0 1px #178bff, 0 0 6px #007aff;
+}
+
+.studio-captions { margin: 12px 0; font-size: 13px }
+.studio-captions > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,max(135px,30%)),1fr)); gap: 7px; margin: 8px 0 }
+.studio-captions button[type=button] { display: grid; gap: 4px; padding: 4px; height: auto; min-width: 0; background: #292929; border: 1px solid #484848; border-radius: 7px; font-size: 12px; color: #eee; cursor: pointer }
+.studio-captions .preset-preview { width: 100%; height: auto; aspect-ratio: 16/7; object-fit: cover; border-radius: 4px }
+.studio-captions button[type=button]:hover { border-color: #82bcff }
+.studio-captions button[type=button][aria-pressed=true] { background: #254c74; border-color: #66b7ff; color: white }
+.studio-captions small { color: #bccada; font-size: 12px }
+
+/* Estudio de renderizado */
+body .editor-dialog:has(.render-2027) { background:#212121!important; border-color:#494949!important }
+body .editor-dialog .render-2027 { container-type:inline-size; min-width:0; font:13px/1.35 "Segoe UI",sans-serif; gap:11px; padding:15px 18px; height:min(90vh,880px) }
+body .editor-dialog[data-resized=true] .render-2027 { min-width:0 }
+.render-2027 .render-hero { border-bottom:1px solid #414141; padding-bottom:12px }
+.render-2027 .render-eyebrow { color:#88bfff!important; font-size:10px!important }
+.render-2027 .render-hero h2 { font-size:21px; letter-spacing:-.5px }
+.render-2027 .render-badge { font-size:11px; padding:6px 10px }
+.render-2027 .render-card,.render-2027 .render-stat,.render-2027 .render-preview { background:#292929; border-color:#414141; border-radius:12px }
+.render-2027 .render-card h3 { font-size:15px; font-weight:600; color:#fafafa; letter-spacing:0; text-transform:none }
+.render-2027 .render-card header { align-items:center }
+.render-2027 .render-fields { gap:10px }
+.render-2027 .render-form { scroll-padding-top:44px }
+.render-2027 .render-jump,.render-2027 .rl-tabs { display:flex; flex-wrap:wrap; gap:5px }
+.render-2027 .render-jump { position:sticky; top:0; z-index:5; padding:2px 0 9px; background:#212121 }
+.editor-dialog .render-2027 :is(.rl-tabs,.render-jump) button { padding:6px 10px; font:500 12px "Segoe UI"; border-radius:7px; white-space:nowrap }
+.editor-dialog .render-2027 .render-jump button { color:#c6d5e7; border-color:transparent!important; background:transparent!important }
+.editor-dialog .render-2027 .render-jump button:hover { color:white; background:#383838!important }
+.render-2027 .render-library header label { border:1px solid #474747; background:#191919; border-radius:8px; padding:0 9px; display:flex; gap:7px; align-items:center; color:#999; max-width:52% }
+.render-2027 .render-library header label:focus-within { border-color:#69adff }
+.render-2027 .render-library header input { width:158px; min-width:0; outline:none; background:transparent!important; border:none!important; color:white; font-size:12px; padding:6px 0 }
+.rl-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:7px; margin-top:12px }
+.rl-options>div { display:flex; align-items:center; background:#202020; border:1px solid #444; border-radius:10px; overflow:hidden }
+.rl-options>div:hover { border-color:#658bb4 }
+.rl-options>div[data-active=true] { background:#193451; border-color:#529efa; box-shadow:inset 3px 0 #529efa }
+body .editor-dialog .render-2027 .rl-options button { border:0!important; background:transparent!important; padding:10px; display:flex; align-items:center; gap:10px; text-align:left; white-space:normal; height:auto }
+.rl-options button:first-child { flex:1; min-width:0 }
+.rl-options button:first-child svg { width:33px; height:33px; border-radius:8px; background:#21354b; color:#83bfff; padding:7px; flex:none }
+.rl-options [data-category=Audio] button:first-child svg { color:#66dfc0; background:#193932 }
+.rl-options [data-category=Redes] button:first-child svg { color:#c2acff; background:#392d53 }
+.rl-options [data-category="4K"] button:first-child svg { color:#ffd596; background:#423423 }
+.rl-options strong,.rl-options small { display:block }
+.rl-options strong { font:600 13px "Segoe UI"; color:#f5f7fb }
+.rl-options small { font:11px "Segoe UI"; color:#b9c3d0; margin-top:3px }
+.editor-dialog .render-2027 .rl-options .rl-star { color:#888 }
+.editor-dialog .render-2027 .rl-options .rl-star:is([aria-pressed=true],:hover) { color:#ffd274 }
+.render-2027 .render-file-card { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:7px 14px }
+.render-2027 .render-file-card header,.render-2027 .render-file-preview { grid-column:1/-1; margin:0!important }
+.render-2027 .render-file-preview { grid-row:3; overflow-wrap:anywhere }
+.render-2027 .render-name-field,.render-2027 .field,.render-2027 .render-stat dt { font-size:11.5px; color:#bdc7d4; min-width:0 }
+.render-2027 .render-destination { margin:0 }
+.render-2027 .render-frame-stage { position:relative; border-radius:8px; overflow:hidden; background:#141414; color:#61dbc6 }
+.render-frame-stage canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain }
+.render-2027 .render-frame-meta { position:absolute; bottom:6px; right:6px; background:#111d; padding:4px 6px; color:#fff; border-radius:5px; font-size:11px }
+.render-2027 .render-frame-chip,.render-2027 .render-pill { font-size:11px }
+.render-2027 .render-stat dd { font:600 13px "Segoe UI" }
+.render-2027 .render-total { color:#9ecdff; white-space:nowrap; font-size:14px }
+.render-2027 .render-footer .export-status { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.editor-dialog .render-2027 .render-cta { font-size:14px!important; background:#2171d1!important; white-space:nowrap; border-radius:10px!important }
+@container (max-width:900px){
+ .render-2027 .render-hero-badges {display:none}
+ .render-2027 .render-body {grid-template-columns:minmax(0,1fr) 265px}
+ .render-2027 .render-jump {position:static}
+ .render-2027 .render-form {scroll-padding:0}
+}
+@container (max-width:755px){
+ .render-2027 .render-body {display:flex; flex-direction:column; overflow:auto}
+ .render-2027 :is(.render-rail,.render-form) {overflow:visible; flex:none}
+ .render-2027 .render-file-card {display:flex; flex-direction:column}
+ .render-2027 .render-footer .export-status,.render-2027 .render-hero-meta {display:none}
+ .render-2027 .render-footer {justify-content:space-between; flex-wrap:wrap}
+}
+
+body .editor-dialog .render-2027 :is(.render-name-input,.render-library header label) input { box-shadow:none!important; border:0!important; background:transparent!important }
+.render-2027 .render-card-note,.render-2027 .render-hint,.render-2027 .render-hero-meta,.render-2027 .export-status {font-size:11.5px!important}
+.render-2027 .render-form,.render-2027 .render-rail {scrollbar-gutter:stable}
+
+body :is(.recorder-dock,.editor-dialog) button.live-cursor-toggle {
+ display:inline-flex; justify-content:center; align-items:center; gap:6px; padding:7px 10px;
+ border:1px solid #53657a; border-radius:7px; color:#edf5ff; background:#303942;
+}
+body :is(.recorder-dock,.editor-dialog) button.live-cursor-toggle[aria-pressed=true] {background:#214971; border-color:#68b4ff}
+body .recorder-dock button.live-cursor-toggle {width:100%; margin:0 0 8px}

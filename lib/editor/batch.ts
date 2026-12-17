@@ -63,7 +63,7 @@ const shortRate = (fps: { num: number; den: number }) => {
 // Etiqueta del trabajo, como las que muestra el diálogo de VEGAS al elegir plantillas.
 export function jobLabel(settings: ExportSettings) {
   const scope = settings.scope === 'range' ? ' · tramo' : '';
-  if (settings.format === 'wav' || settings.format === 'mp3') return `${settings.format.toUpperCase()} solo audio${scope}`;
+  if (!settings.includeVideo || settings.format === 'wav' || settings.format === 'mp3') return `${settings.format.toUpperCase()} solo audio${scope}`;
   return `${FORMAT_LABEL[settings.format]} ${settings.width}x${settings.height} ${shortRate(settings.fps)} fps${scope}`;
 }
 

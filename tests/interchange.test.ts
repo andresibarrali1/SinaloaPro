@@ -4,27 +4,19 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {detectInterchange,parseEdl,parseFcpXml,parseInterchange,parseXml,VEG_EXPLANATION,framesToTicks,timecodeToFrames,frameRateFromTimebase} from '../lib/editor/interchange';
+import {detectInterchange,parseEdl,parseFcpXml,parseInterchange,parseXml,framesToTicks,timecodeToFrames,frameRateFromTimebase} from '../lib/editor/interchange';
 import {seconds,ticks,linkedIds} from '../lib/editor/project';
 const edl=fs.readFileSync('tests/fixtures/vegas-montaje.edl','utf8');
 const xml=fs.readFileSync('tests/fixtures/vegas-montaje.xml','utf8');
 const at=(frames:number,fps=30)=>framesToTicks(frames,{num:fps,den:1});
 test('detección de formato por contenido y por extensión',()=>{
- assert.equal(detectInterchange('proyecto.veg','riff.\u0000\u0001binary'),'veg');
- assert.equal(detectInterchange('proyecto.veg','cualquier cosa'),'veg');
  assert.equal(detectInterchange('montaje.xml',xml),'fcpxml');
  assert.equal(detectInterchange('sin-extension','<xmeml version="5"></xmeml>'),'fcpxml');
  assert.equal(detectInterchange('montaje.edl',edl),'edl');
  assert.equal(detectInterchange('proyecto.corte15','{"format":"corte15"}'),'corte15');
  assert.equal(detectInterchange('otra-cosa.bin','datos sueltos'),'unknown');
 });
-test('un .veg se rechaza con una explicación y una alternativa, sin simular que se lee',()=>{
- const error=(()=>{try{parseInterchange('proyecto.veg','riff.\u0000binary');return null;}catch(e){return e as Error;}})();
- assert.ok(error, 'debe lanzar');
- assert.equal(error!.message,VEG_EXPLANATION);
- assert.match(error!.message,/Exportar/);
- assert.match(error!.message,/EDL/);
-});
+test('los formatos binarios no admitidos se rechazan',()=>{assert.throws(()=>parseInterchange('proyecto.bin','riff.binary'),/EDL/);});
 test('EDL CMX 3600: pistas, eventos, origen, agrupación y duración estimada',()=>{
  const {project,report}=parseEdl(edl,'vegas-montaje.edl');
  assert.equal(report.format,'EDL (CMX 3600)');

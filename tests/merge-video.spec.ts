@@ -39,7 +39,7 @@ test('merge retains the rendered appearance and audio, caches the file, and can 
   const runtime=lib.items.get(v.mediaId);const hasAudio=!!runtime?.pcm;lib.dispose();
   return {samples,hasAudio,start:v.start,duration:v.duration,original:(window as any).originalMerge,backups:(await listSavedProjects()).filter((m:any)=>m.name.includes('Antes de unir')).length};
  });
- expect(result.hasAudio).toBe(true);expect(result.backups).toBe(1);
+ expect(result.hasAudio).toBe(true);expect(result.backups).toBe(0); // Only an explicit Save creates a library entry.
  for(let i=0;i<3;i++)for(let ch=0;ch<3;ch++)expect(Math.abs(result.samples[i][ch]-before[i][ch])).toBeLessThan(8);
  await page.keyboard.press('Control+z');await expect(page.locator('.timeline-event')).toHaveCount(3);
  await page.keyboard.press('Control+Shift+z');await expect(page.locator('.timeline-event.video')).toHaveCount(1);

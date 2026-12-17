@@ -73,10 +73,11 @@ test('la resolución y los frames se pueden limitar, y el bitrate sube con los p
   assert.match(screenQualityLabel(1920, 1080, 60, 14_929_920), /1920×1080 · 60 fps · 15 Mbps/);
 });
 
-test('la puerta de ruido se ajusta con el umbral y las respiraciones', () => {
+test('la compuerta fina se ajusta con el umbral y las respiraciones', () => {
   assert.equal(micGateSettings({ noise: false, breaths: false, threshold: -48 }), null);
   assert.deepEqual(micGateSettings({ noise: true, breaths: false, threshold: -48 }), { threshold: -48, release: 0.15 });
-  assert.deepEqual(micGateSettings({ noise: true, breaths: true, threshold: -48 }), { threshold: -40, release: 0.06 });
+  // Con el aislador encendido no se sube el umbral: el aislador ya silencia las pausas y subirlo cortaría la voz suave.
+  assert.deepEqual(micGateSettings({ noise: true, breaths: true, threshold: -48 }), { threshold: -48, release: 0.06 });
   assert.deepEqual(micGateSettings({ noise: false, breaths: true, threshold: -48 }), { threshold: -32, release: 0.06 });
 });
 

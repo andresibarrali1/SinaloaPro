@@ -1,4 +1,4 @@
-// Biblioteca local de proyectos: cada proyecto que se abre o se crea se guarda en IndexedDB para poder volver a él
+// Biblioteca local de proyectos: solo los guardados explícitamente entran en IndexedDB.
 // desde la ventana de proyectos. La copia automática de siempre (`corte15-autosave-v1`, localStorage) sigue siendo la
 // que restaura la sesión al recargar; esta biblioteca es la lista de proyectos y conserva el JSON completo de cada uno.
 //
@@ -133,4 +133,13 @@ export async function deleteSavedProject(id: string): Promise<void> {
   } catch {
     /* si no se puede abrir la biblioteca no hay nada que borrar */
   }
+}
+
+/** Strict read for cleanup: a failed database read must NEVER authorize deleting media. */
+export async function savedProjectMediaIds():Promise<Set<string>> {
+ const db=await openDatabase();
+ const rows=await request(db.transaction(DATA_STORE,'readonly').objectStore(DATA_STORE).getAll()) as string[];
+ const ids=new Set<string>();
+ for(const raw of rows){const p=parseProject(raw);for(const m of p.media)ids.add(m.id);for(const e of p.events)if(e.audioPreset)ids.add(e.audioPreset.sourceMediaId);}
+ return ids;
 }

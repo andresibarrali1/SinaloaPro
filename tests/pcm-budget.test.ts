@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PCM_MAX_DECIMATION,
+  PCM_SAMPLE_BYTES,
+  PCM_TOTAL_BUDGET,
   PCM_PER_FILE_BUDGET,
   audioDecimationStep,
   effectiveSampleRate,
@@ -14,12 +16,12 @@ const RATE = 48000;
 
 test('un archivo corto se decodifica tal cual', () => {
   assert.equal(audioDecimationStep(60, RATE, 2), 1, 'un minuto estéreo sobra de sobra');
-  assert.equal(pcmBytes(60, RATE, 2), 60 * RATE * 2 * 4);
+  assert.equal(pcmBytes(60, RATE, 2), 60 * RATE * 2 * PCM_SAMPLE_BYTES);
 });
 
-test('un audio de 11 minutos ya no se rechaza: se reduce', () => {
-  // 11 min estéreo 48 kHz en float32 son ~253 MB, más que el presupuesto por archivo.
-  const segundos = 11 * 60;
+test('un audio que excede el presupuesto por archivo se reduce', () => {
+  // 20 min estéreo 48 kHz en Int16 exceden los 192 MiB por archivo.
+  const segundos = 20 * 60;
   const completo = pcmBytes(segundos, RATE, 2);
   assert.ok(completo > PCM_PER_FILE_BUDGET, `el caso de antes: ${completo} bytes`);
   const paso = audioDecimationStep(segundos, RATE, 2);
@@ -35,7 +37,7 @@ test('un audio de una hora se reduce lo necesario, sin pasarse del tope', () => 
 });
 
 test('archivos gigantes se quedan en la reducción máxima', () => {
-  const paso = audioDecimationStep(4 * 3600, RATE, 2);
+  const paso = audioDecimationStep(8 * 3600, RATE, 2);
   assert.equal(paso, PCM_MAX_DECIMATION);
 });
 
@@ -74,4 +76,11 @@ test('plan: si en estéreo no cabe ni con la reducción máxima, se mezcla a mon
 test('plan: sin sitio ni para mono a la frecuencia mínima no hay plan que ofrecer', () => {
   assert.equal(planPcmDecoding(3600, RATE, 2, 1024), null);
   assert.equal(planPcmDecoding(1, RATE, 2, -1), null);
+});
+
+test('varios recursos que suman 90 minutos caben sin reducir la frecuencia',()=>{
+  const bytes=pcmBytes(10*60,RATE,2);
+  assert.ok(bytes<=PCM_PER_FILE_BUDGET);
+  assert.ok(bytes*9<=PCM_TOTAL_BUDGET);
+  assert.equal(planPcmDecoding(10*60,RATE,2,PCM_TOTAL_BUDGET-bytes*8)?.step,1);
 });

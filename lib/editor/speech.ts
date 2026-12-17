@@ -1,3 +1,4 @@
+import {ClipTempoState} from './clip-tempo';
 import { Project, seconds, linkedIds } from './project';
 import { MediaLibrary } from './media';
 import { mix } from './audio';
@@ -71,7 +72,7 @@ export function renderSpeechAudio(p:Project,library:MediaLibrary,targetRate=1600
  const end=scope?Math.max(0,scope.to):seconds(p.events.reduce((last,event)=>Math.max(last,event.start+event.duration),0));
  const from=scope?Math.max(0,Math.min(scope.from,end)):0;
  const total=Math.max(0,end-from);
- const options=scope?{only:scope.events??undefined,ignoreMute:true}:undefined;
+ const options={tempo:new ClipTempoState(),...(scope?{only:scope.events??undefined,ignoreMute:true}:{})};
  const ratio=p.sampleRate/targetRate;
  const blocks:Float32Array[]=[];let written=0;
  for(let offset=from;offset<end;offset+=blockSeconds){

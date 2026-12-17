@@ -1,11 +1,19 @@
+import {ColorManagedCanvasSink} from './video-color';
 import {nativeMediaConverter} from './compatible-media';
-import { Input, ALL_FORMATS, BlobSource, CanvasSink, AudioBufferSink } from 'mediabunny';
+import { Input, ALL_FORMATS, BlobSource, AudioBufferSink } from 'mediabunny';
 import { Media, ticks, uid } from './project';
 import { looksLikeSrt, srtDuration } from './subtitles';
 import { peakBuckets } from './waveform';
 import { PcmPlan, PCM_MAX_DECIMATION, PCM_PER_FILE_BUDGET, PCM_TOTAL_BUDGET, effectiveSampleRate, pcmBytes, planPcmDecoding } from './pcm-budget';
-export type PCM = { channels: Float32Array[]; sampleRate: number };
-export type RuntimeMedia = { file: File; input?: Input; canvas?: CanvasSink; image?: ImageBitmap; pcm?: PCM; firstVideo: number; pcmPlan?: PcmPlan };
+import { AntiAliasDecimator } from './pcm-decimate';
+export type PcmChannel = Float32Array | Int16Array;
+export type PCM = { channels: PcmChannel[]; sampleRate: number };
+export const PCM_INT16_SCALE = 32767;
+export const pcmSampleValue = (channel: PcmChannel, index: number): number => {
+  const raw = channel[index] ?? 0;
+  return channel instanceof Int16Array ? raw / PCM_INT16_SCALE : raw;
+};
+export type RuntimeMedia = { file: File; input?: Input; canvas?: ColorManagedCanvasSink; image?: ImageBitmap; pcm?: PCM; firstVideo: number; pcmPlan?: PcmPlan };
 type AudioTrack = NonNullable<Awaited<ReturnType<Input['getPrimaryAudioTrack']>>>;
 /** `withAudio:false` abre el archivo sin decodificar su audio: los picos viajan en el proyecto y el audio se decodifica
  * cuando de verdad hace falta (al reproducir, exportar o transcribir). Sirve para abrir proyectos largos sin agotar la
@@ -124,7 +132,7 @@ export class MediaLibrary {
       const runtime: RuntimeMedia = { file, input, firstVideo: 0 };
       if (video) {
         if (!await video.canDecode()) throw new Error(`El navegador no puede decodificar el video (${await video.getCodec()})`);
-        runtime.canvas = new CanvasSink(video, { poolSize: 3 });
+        runtime.canvas = new ColorManagedCanvasSink(video);
         runtime.firstVideo = await video.getFirstTimestamp();
         const frame = await runtime.canvas.getCanvas(runtime.firstVideo);
         if (!frame) throw new Error('No se pudo decodificar el primer fotograma');
@@ -141,7 +149,7 @@ export class MediaLibrary {
         if (options?.withAudio !== false) {
           if (!await audio.canDecode()) throw new Error(`El navegador no puede decodificar el audio (${await audio.getCodec()})`);
           try {
-            const decoded = await this.decodePcm(audio, await input.computeDuration(), preserveAudioRate, file.name);
+            const decoded = await this.decodePcm(audio, await input.computeDuration(), preserveAudioRate, file.name, undefined, id);
             const pcm = decoded.pcm;
             runtime.pcm = pcm;
             runtime.pcmPlan = decoded.plan;
@@ -184,7 +192,7 @@ export class MediaLibrary {
         if (!input) return false;
         const audio = await input.getPrimaryAudioTrack();
         if (!audio || !await audio.canDecode()) return false;
-        const { pcm } = await this.decodePcm(audio, await input.computeDuration(), false, runtime.file.name, runtime.pcmPlan);
+        const { pcm } = await this.decodePcm(audio, await input.computeDuration(), false, runtime.file.name, runtime.pcmPlan, id);
         runtime.pcm = pcm;
         this.pcmBytes += pcmSize(pcm);
         return true;
@@ -228,11 +236,38 @@ export class MediaLibrary {
   }
 
   /**
-   * Elige cómo decodificar para que quepa: primero respeta el plan con el que ya se había decodificado (o la frecuencia
-   * completa si se pidió conservarla) y, si no cabe, libera el audio que no está en uso y reduce lo justo. Si ni siquiera
-   * cabe en mono a la frecuencia mínima, se dice con cifras en vez de intentarlo y quedarse sin memoria.
+   * Reduce 2x en memoria la frecuencia de muestreo de los medios más pesados que sigan por encima de ~24 kHz
+   * (y, en última instancia, ~12 kHz) para hacer hueco a nuevos clips largos sin degradar ninguno a 3-6 kHz.
    */
-  private async decodePcm(audio: AudioTrack, duration: number, preserveAudioRate: boolean, name: string, preferred?: PcmPlan): Promise<{ pcm: PCM; plan: PcmPlan }> {
+  private rebalancePcm(neededBytes: number, excludeId?: string) {
+    if (neededBytes <= 0) return;
+    for (const minSampleRate of [32000, 18000]) {
+      if (PCM_TOTAL_BUDGET - this.pcmBytes >= neededBytes) return;
+      const candidates = [...this.items.entries()]
+        .filter(([id, runtime]) => id !== excludeId && runtime.pcm && runtime.pcm.sampleRate >= minSampleRate)
+        .sort((a, b) => pcmSize(b[1].pcm) - pcmSize(a[1].pcm));
+      for (const [, runtime] of candidates) {
+        if (PCM_TOTAL_BUDGET - this.pcmBytes >= neededBytes) return;
+        const current = runtime.pcm;
+        if (!current) continue;
+        const oldBytes = pcmSize(current);
+        const next = downsamplePcm(current, 2);
+        const newBytes = pcmSize(next);
+        runtime.pcm = next;
+        if (runtime.pcmPlan) {
+          runtime.pcmPlan = { ...runtime.pcmPlan, step: runtime.pcmPlan.step * 2, bytes: newBytes };
+        }
+        this.pcmBytes = Math.max(0, this.pcmBytes - oldBytes) + newBytes;
+      }
+    }
+  }
+
+  /**
+   * Elige cómo decodificar para que quepa: primero respeta el plan con el que ya se había decodificado (o la frecuencia
+   * completa si se pidió conservarla) y, si no cabe, libera el audio que no está en uso, reequilibra otros medios en
+   * memoria y reduce lo justo. Si ni siquiera cabe en mono a la frecuencia mínima, se dice con cifras.
+   */
+  private async decodePcm(audio: AudioTrack, duration: number, preserveAudioRate: boolean, name: string, preferred?: PcmPlan, excludeId?: string): Promise<{ pcm: PCM; plan: PcmPlan }> {
     const rate = audio.sampleRate;
     const channels = Math.max(1, Math.min(2, audio.numberOfChannels));
     const wanted = preferred ? pcmBytes(duration, rate, preferred.channels, preferred.step) : pcmBytes(duration, rate, channels, 1);
@@ -241,9 +276,11 @@ export class MediaLibrary {
     let plan = fit(preferred);
     if (!plan && PCM_TOTAL_BUDGET - this.pcmBytes < Math.min(PCM_PER_FILE_BUDGET, wanted)) this.releaseUnusedPcm();
     plan = fit(preferred) ?? fit(this.computePlan(duration, rate, channels, preserveAudioRate));
-    if (!plan) {
+    if (!plan || plan.step > 2) {
       this.releaseUnusedPcm();
-      plan = fit(this.computePlan(duration, rate, channels, preserveAudioRate));
+      const targetForVoice = Math.min(PCM_PER_FILE_BUDGET, pcmBytes(duration, rate, channels, Math.min(2, audioDecimationStepSafe(duration, rate, channels))));
+      this.rebalancePcm(targetForVoice, excludeId);
+      plan = fit(preferred) ?? fit(this.computePlan(duration, rate, channels, preserveAudioRate));
     }
     if (!plan) throw this.budgetError(name, rate);
     return { pcm: await decodePcmAudio(audio, duration, plan), plan };
@@ -265,32 +302,100 @@ export class MediaLibrary {
   }
 }
 
+/** Paso mínimo deseable para un archivo dentro del presupuesto individual (sin recortar por debajo de 24 kHz si cabe). */
+function audioDecimationStepSafe(duration: number, rate: number, channels: number): number {
+  let step = 1;
+  while (step < 2 && pcmBytes(duration, rate, channels, step) > PCM_PER_FILE_BUDGET) step *= 2;
+  return step;
+}
+
+/** Reduce la frecuencia de muestreo de un PCM ya decodificado por `factor` usando filtro Butterworth antialias. */
+export function downsamplePcm(pcm: PCM, factor = 2): PCM {
+  const step = Math.max(2, Math.floor(factor));
+  const count = pcm.channels.length;
+  const inLength = pcm.channels[0]?.length ?? 0;
+  const outLength = Math.max(1, Math.ceil(inLength / step));
+  const outChannels = Array.from({ length: count }, () => new Int16Array(outLength));
+  const decimator = new AntiAliasDecimator(step, count);
+  const blockSize = 16384;
+  const blockIn = new Float32Array(blockSize);
+  const blockOut = new Float32Array(blockSize);
+  for (let ch = 0; ch < count; ch++) {
+    const src = pcm.channels[ch];
+    const dst = outChannels[ch];
+    let bucket = -1;
+    let acc = 0;
+    let samples = 0;
+    const flush = () => {
+      if (bucket >= 0 && samples > 0 && bucket < outLength) {
+        const v = Math.max(-1, Math.min(1, acc / samples));
+        dst[bucket] = Number.isFinite(v) ? Math.round(v * PCM_INT16_SCALE) : 0;
+      }
+    };
+    for (let offset = 0; offset < inLength; offset += blockSize) {
+      const len = Math.min(blockSize, inLength - offset);
+      if (src instanceof Int16Array) {
+        for (let i = 0; i < len; i++) blockIn[i] = src[offset + i] / PCM_INT16_SCALE;
+      } else {
+        blockIn.set(src.subarray(offset, offset + len));
+      }
+      decimator.processChannel(ch, blockIn, blockOut, len);
+      for (let i = 0; i < len; i++) {
+        const dest = Math.floor((offset + i) / step);
+        if (dest >= outLength) break;
+        if (dest !== bucket) {
+          flush();
+          bucket = dest;
+          acc = 0;
+          samples = 0;
+        }
+        acc += blockOut[i];
+        samples++;
+      }
+    }
+    flush();
+  }
+  return { channels: outChannels, sampleRate: pcm.sampleRate / step };
+}
+
 /**
- * Decodifica el audio entero en memoria para que el mezclador pueda leer cualquier instante. El plan decide si se reduce
- * la frecuencia (promediando muestras, factor potencia de 2) y si se mezcla a mono para que el archivo quepa; antes, un
- * vídeo de más de ~11 minutos en estéreo 48 kHz no se podía importar.
+ * Decodifica el audio entero en memoria para que el mezclador pueda leer cualquier instante. Almacena las muestras
+ * en `Int16Array` (mitad de memoria que Float32) y aplica un filtro Butterworth paso bajo antes de reducir frecuencia
+ * para evitar el aliasing («voz de demonio») en vídeos largos o montajes de más de 50 minutos.
  */
 export async function decodePcmAudio(
   audio: AudioTrack,
   duration: number,
   plan: Pick<PcmPlan, 'step' | 'channels'>,
 ): Promise<PCM> {
-  const rate = audio.sampleRate;
+  let rate = audio.sampleRate;
   const count = Math.max(1, Math.min(2, Math.floor(plan.channels) || 1));
   const step = Math.max(1, Math.floor(plan.step) || 1);
-  const outRate = effectiveSampleRate(rate, step);
-  const length = Math.max(1, Math.ceil(duration * outRate));
-  const channels = Array.from({ length: count }, () => new Float32Array(length));
+  let outRate = effectiveSampleRate(rate, step);
+  let length = Math.max(1, Math.ceil(duration * outRate));
+  let channels = Array.from({ length: count }, () => new Int16Array(length));
   const acc = new Float64Array(count);
+  const decimator = step > 1 ? new AntiAliasDecimator(step, count) : null;
+  const filtered = Array.from({ length: count }, () => new Float32Array(0));
   let bucket = -1;
   let muestras = 0;
   let decoded = false;
   const volcar = () => {
     if (bucket >= 0 && muestras > 0 && bucket < length) {
-      for (let ch = 0; ch < count; ch++) channels[ch][bucket] = acc[ch] / muestras;
+      for (let ch = 0; ch < count; ch++) {
+        const v = Math.max(-1, Math.min(1, acc[ch] / muestras));
+        channels[ch][bucket] = Number.isFinite(v) ? Math.round(v * PCM_INT16_SCALE) : 0;
+      }
     }
   };
   for await (const { buffer, timestamp } of new AudioBufferSink(audio).buffers()) {
+    if (!decoded && buffer.sampleRate > 0 && buffer.sampleRate !== rate) {
+      // Algunos flujos HE-AAC/SBR declaran la mitad de frecuencia en la cabecera del contenedor respecto al AudioBuffer real.
+      rate = buffer.sampleRate;
+      outRate = effectiveSampleRate(rate, step);
+      length = Math.max(1, Math.ceil(duration * outRate));
+      channels = Array.from({ length: count }, () => new Int16Array(length));
+    }
     decoded = true;
     const base = Math.round(timestamp * rate);
     const fuente = Array.from({ length: count }, (_, ch) => {
@@ -302,8 +407,17 @@ export async function decodePcmAudio(
       }
       return buffer.getChannelData(Math.min(ch, buffer.numberOfChannels - 1));
     });
+    // Se limita la banda antes de promediar el grupo.
+    const senal = decimator
+      ? fuente.map((channel, ch) => {
+          const out = filtered[ch].length >= buffer.length ? filtered[ch] : (filtered[ch] = new Float32Array(buffer.length));
+          decimator.processChannel(ch, channel, out, buffer.length);
+          return out;
+        })
+      : fuente;
     for (let i = 0; i < buffer.length; i++) {
       const destino = Math.floor((base + i) / step);
+      if (destino < bucket) continue;
       if (destino >= length) break;
       if (destino !== bucket) {
         volcar();
@@ -311,7 +425,7 @@ export async function decodePcmAudio(
         acc.fill(0);
         muestras = 0;
       }
-      for (let ch = 0; ch < count; ch++) acc[ch] += fuente[ch][i];
+      for (let ch = 0; ch < count; ch++) acc[ch] += senal[ch][i];
       muestras++;
     }
     if (bucket >= length) break;

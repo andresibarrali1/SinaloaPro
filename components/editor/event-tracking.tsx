@@ -1,4 +1,5 @@
  'use client';
+import {restoreWorkspaceWindow} from './workspace-windows';
 import {useEffect,useState} from 'react';
 import {TrackingModal} from './tracking-modal';
 import {adjustmentTrackingProject,adjustmentTrackingSeconds,adjustmentInputFraming} from '@/lib/editor/adjustment-tracking';
@@ -21,5 +22,5 @@ export function EventTrackingModal({project,event,library,time,onDone,onCancel}:
   return()=>controller.abort();
  },[snapshot,library]);
  if(input)return <TrackingModal {...input} onCancel={onCancel} onDone={data=>onDone(snapshot.event.adjustmentLayer?{...data,fps:data.fps/snapshot.event.speed,points:data.points.map(p=>({...p,time:adjustmentTrackingSeconds(snapshot.event,ticks(p.time))}))}:data)}/>;
- return <div className="tracking-overlay"><section role="dialog" aria-modal="true" aria-label="¿A quién quieres seguir?" className="tracking-dialog"><h2>¿A quién quieres seguir?</h2><p>Preparando las pistas inferiores con sus efectos y transiciones…</p><progress max={1} value={progress}/><p>Después podrás señalar la persona u objeto. El análisis se guardará en la capa de efectos.</p>{error&&<p role="alert">{error}</p>}<footer><button onClick={onCancel}>Cancelar</button></footer></section></div>;
+ return <div className="tracking-overlay"><section role="dialog" ref={restoreWorkspaceWindow} data-window="tracking" aria-modal="false" aria-label="¿A quién quieres seguir?" className="tracking-dialog"><h2>¿A quién quieres seguir?</h2><p>Preparando las pistas inferiores con sus efectos y transiciones…</p><progress max={1} value={progress}/><p>Después podrás señalar la persona u objeto. El análisis se guardará en la capa de efectos.</p>{error&&<p role="alert">{error}</p>}<footer><button onClick={onCancel}>Cancelar</button></footer></section></div>;
 }

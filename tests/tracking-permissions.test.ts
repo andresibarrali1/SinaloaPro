@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {calculateTracking} from '../lib/editor/tracking-native';
-test('main window has only local event subscription permissions',()=>{
+test('main window has only local event subscription permissions',{skip:!existsSync(new URL('../sinaloa-tauri/src-tauri/',import.meta.url))},()=>{
  const c=JSON.parse(readFileSync(new URL('../sinaloa-tauri/src-tauri/capabilities/tracking-events.json',import.meta.url),'utf8'));
  assert.deepEqual(c.windows,['main']);assert.deepEqual(c.permissions,['core:event:allow-listen','core:event:allow-unlisten']);assert.equal(c.remote,undefined);
 });

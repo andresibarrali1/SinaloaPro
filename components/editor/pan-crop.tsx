@@ -1,4 +1,6 @@
 'use client';
+import {fitFrame,readFrame,writeFrame} from '../../lib/editor/window-frame';
+
 // Ventana de Panoramización y recorte (Pan/Crop), que también hace de Movimiento de pista.
 //
 // La disposición es la del «Efectos de evento de vídeo → Panoramización/Recorte» de VEGAS Pro 15:
@@ -209,7 +211,12 @@ function TrackMotionWindow(props: PanCropWindowProps) {
   const [preset, setPreset] = useState('default');
   const [presetNote, setPresetNote] = useState('');
   const [locked, setLocked] = useState(false);
-  const [windowFrame, setWindowFrame] = useState<WindowFrame>(defaultWindowFrame);
+  const [windowFrame, setWindowFrame] = useState<WindowFrame>(() =>
+    fitFrame(readFrame('trackmotion') ?? defaultWindowFrame(), MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT));
+  const centerWindow = () => {
+    writeFrame('trackmotion', null);
+    setWindowFrame(defaultWindowFrame());
+  };
   // Los grupos del árbol se abren por defecto según lo que tenga el evento (Posición y Rotación siempre; el
   // recorte si el evento se recorta; la interpolación cuando ya hay claves —es donde se elige la curva de la
   // clave que se acaba de crear— y la máscara cuando hay un trazado). El usuario puede plegarlos o desplegarlos
@@ -275,13 +282,17 @@ function TrackMotionWindow(props: PanCropWindowProps) {
       if (edge.includes('n')) next.y = base.y + base.height - next.height;
       setWindowFrame(next);
     };
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if(rootRef.current)writeFrame('trackmotion',rootRef.current.getBoundingClientRect());
+    };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
   };
   // Si la ventana del navegador cambia de tamaño, la ventana flotante se mete de nuevo en pantalla.
   useEffect(() => {
-    const fit = () => setWindowFrame(current => clampWindowFrame(current));
+    const fit = () => setWindowFrame(current => clampWindowFrame(readFrame('trackmotion') ?? current));
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   }, []);
@@ -692,14 +703,14 @@ function TrackMotionWindow(props: PanCropWindowProps) {
           onPointerDown={event => beginFrameDrag(event, edge)}
         />
       ))}
-      <header className="pan-crop-titlebar" onDoubleClick={() => setWindowFrame(defaultWindowFrame())} title="Arrastra para mover la ventana · doble clic para centrarla">
+      <header className="pan-crop-titlebar" onDoubleClick={centerWindow} title="Arrastra para mover la ventana · doble clic para centrarla">
         <span className="pan-crop-plugin">ƒx</span>
         <span className="pan-crop-label">{allowCrop ? 'Panoramización/Recorte de evento' : 'Movimiento de pista'}: {label}</span>
         <span className="pan-crop-size">{windowFrame.width}×{windowFrame.height}</span>
         <div className="pan-crop-windowmenu">
           <button className="pan-crop-icon" aria-label="Menú de la ventana" aria-expanded={windowMenu} title="Menú de la ventana" onClick={() => setWindowMenu(!windowMenu)}>≡</button>
           {windowMenu && <div className="pan-crop-windowmenu-list" role="menu">
-            <button role="menuitem" onClick={() => { setWindowFrame(defaultWindowFrame()); setWindowMenu(false); }}>Centrar la ventana</button>
+            <button role="menuitem" onClick={() => { centerWindow(); setWindowMenu(false); }}>Centrar la ventana</button>
             <button role="menuitem" onClick={() => { applyPreset('default'); setWindowMenu(false); }}>Restablecer el encuadre</button>
             {allowCrop && <button role="menuitem" onClick={() => { setCropMode(!cropMode); setWindowMenu(false); }}>{cropMode ? 'Quitar la selección de recorte' : 'Agregar recorte'}</button>}
             {allowCrop && <button role="menuitem" onClick={() => { apply({ mask: noCrop() }); setWindowMenu(false); }}>Quitar el recorte</button>}
@@ -707,7 +718,7 @@ function TrackMotionWindow(props: PanCropWindowProps) {
             <button role="menuitem" onClick={props.onClose}>Cerrar</button>
           </div>}
         </div>
-        <button className="range-button" aria-label="Centrar la ventana" title="Volver a centrar la ventana" onClick={() => setWindowFrame(defaultWindowFrame())}>Centrar</button>
+        <button className="range-button" aria-label="Centrar la ventana" title="Volver a centrar la ventana" onClick={centerWindow}>Centrar</button>
         <button className="pan-crop-close" aria-label={`Cerrar la ventana de ${label}`} title="Cerrar la ventana" onClick={props.onClose}>×</button>
       </header>
       <div className="pan-crop-tabstrip">

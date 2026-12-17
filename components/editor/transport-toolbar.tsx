@@ -116,6 +116,7 @@ export type TransportToolbarProps = {
   onToggleQuantize: () => void;
   onAddMarker: () => void;
   onAddRegion: () => void;
+  children?: React.ReactNode;
 };
 
 export function TransportToolbar({
@@ -152,6 +153,7 @@ export function TransportToolbar({
   onToggleQuantize,
   onAddMarker,
   onAddRegion,
+  children,
 }: TransportToolbarProps) {
   const boton = (nombre: string, atajo: string, accion: () => void, contenido: React.ReactNode, opciones: { activo?: boolean; deshabilitado?: boolean; nota?: string } = {}) => (
     <button
@@ -235,6 +237,7 @@ export function TransportToolbar({
         {boton('Insertar marcador', shortcutLabel('marker'), onAddMarker, <Flag size={15} style={{ color: '#e7c14a' }} />)}
         {boton('Insertar región', shortcutLabel('region'), onAddRegion, <IconoRegion />, { deshabilitado: hasLoopRegion })}
       </div>
+      {children}
     </div>
   );
 }

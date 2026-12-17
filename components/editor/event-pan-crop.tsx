@@ -1,4 +1,6 @@
 "use client";
+import {fitFrame,readFrame,writeFrame} from '../../lib/editor/window-frame';
+
 import {CameraTracking} from './camera-tracking';
 import { useEffect, useRef, useState } from "react";
 import {
@@ -237,12 +239,33 @@ export function EventPanCrop(p: PanCropWindowProps) {
     [localCursor, setLocalCursor] = useState(
       Math.max(0, p.time - p.eventStart),
     );
-  const [bounds, setBounds] = useState(() => ({
+  const frameRef = useRef<HTMLDivElement>(null);
+  const defaultBounds = () => ({
     x: Math.max(0, (window.innerWidth - 940) / 2),
     y: Math.max(0, (window.innerHeight - 580) / 2),
     width: Math.min(940, window.innerWidth),
     height: Math.min(580, window.innerHeight),
-  }));
+  });
+  const [bounds, setBounds] = useState(() =>
+    fitFrame(readFrame("pancrop") ?? defaultBounds(), 580, 390));
+  useEffect(() => {
+    const node = frameRef.current;
+    if (!node) return;
+    const fit = () => setBounds(fitFrame(readFrame("pancrop") ?? defaultBounds(), 580, 390));
+    // El tirador nativo modifica el estilo del elemento, sin pasar por React.
+    const observer = new ResizeObserver(() => {
+      const rect = node.getBoundingClientRect();
+      if (Math.abs(rect.width - parseFloat(node.style.width)) > 1 ||
+          Math.abs(rect.height - parseFloat(node.style.height)) > 1) return;
+      if (rect.width === bounds.width && rect.height === bounds.height) return;
+      const next = fitFrame(rect, 580, 390);
+      writeFrame("pancrop", next);
+      setBounds(next);
+    });
+    observer.observe(node);
+    window.addEventListener("resize", fit);
+    return () => {observer.disconnect();window.removeEventListener("resize", fit);};
+  }, [bounds.width, bounds.height]);
   const canvas = useRef<HTMLCanvasElement>(null),
     svg = useRef<SVGSVGElement>(null),
     workspace = useRef<HTMLDivElement>(null);
@@ -537,19 +560,13 @@ export function EventPanCrop(p: PanCropWindowProps) {
     const x = e.clientX,
       y = e.clientY,
       base = bounds;
-    const move = (ev: PointerEvent) =>
-      setBounds({
-        ...base,
-        x: Math.max(
-          0,
-          Math.min(window.innerWidth - 80, base.x + ev.clientX - x),
-        ),
-        y: Math.max(
-          0,
-          Math.min(window.innerHeight - 30, base.y + ev.clientY - y),
-        ),
-      });
+    let next = base;
+    const move = (ev: PointerEvent) => {
+      next = fitFrame({...base, x:base.x+ev.clientX-x, y:base.y+ev.clientY-y},580,390);
+      setBounds(next);
+    };
     const up = () => {
+      writeFrame("pancrop",next);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     };
@@ -604,6 +621,7 @@ export function EventPanCrop(p: PanCropWindowProps) {
 
   return (
     <div
+      ref={frameRef}
       className="ec-window"
       role="dialog"
       aria-label="Panoramización/Recorte de evento"
@@ -626,14 +644,11 @@ export function EventPanCrop(p: PanCropWindowProps) {
       <header
         className="ec-title"
         onPointerDown={dragWindow}
-        onDoubleClick={() =>
-          setBounds({
-            x: 0,
-            y: 0,
-            width: window.innerWidth,
-            height: window.innerHeight,
-          })
-        }
+        onDoubleClick={() => {
+          const next={x:0,y:0,width:window.innerWidth,height:window.innerHeight};
+          writeFrame("pancrop",next);
+          setBounds(next);
+        }}
       >
         <span>Efectos de evento de vídeo</span>
         <Button label="Cerrar Panoramización/Recorte" onClick={p.onClose}>

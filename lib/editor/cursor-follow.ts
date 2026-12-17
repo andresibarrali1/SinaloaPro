@@ -34,9 +34,9 @@ export function createCursorFollower(width:number,height:number,monitor:CaptureM
  };
 }
 /** Produces the actual cropped video track; audio remains in the recorder's existing mix. */
-export async function followCursor(source:MediaStream,monitor:CaptureMonitor,fps:number,getZoom:()=>number,onError:(message:string)=>void){
+export async function followCursor(source:MediaStream,monitor:CaptureMonitor,fps:number,getZoom:()=>number,onError:(message:string)=>void,enabled=()=>true){
  const native=trackingNative();if(!native)throw new Error('El seguimiento global requiere Sinaloa Pro de escritorio.');
- let point=await native.core.invoke<{x:number;y:number}>('recording_cursor_position');
+ let point=enabled()?await native.core.invoke<{x:number;y:number}>('recording_cursor_position'):{x:monitor.x,y:monitor.y};
  const video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=source;
  let worker:Worker|undefined,stream:MediaStream|undefined,stopped=false,busy=false;
  const stop=()=>{if(stopped)return;stopped=true;worker?.terminate();stream?.getTracks().forEach(t=>t.stop());video.pause();video.srcObject=null;};
@@ -45,16 +45,29 @@ export async function followCursor(source:MediaStream,monitor:CaptureMonitor,fps
   const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
   if(!canvas.width||!canvas.height)throw new Error('No se pudo leer el tamaño de la pantalla. Vuelve a compartirla.');
   const ctx=canvas.getContext('2d')!;
-  const advance=createCursorFollower(canvas.width,canvas.height,monitor,point,getZoom());
+  let advance:ReturnType<typeof createCursorFollower>|undefined;
   let lastDraw=performance.now();
-  const draw=()=>{const now=performance.now(),r=advance(point,getZoom(),(now-lastDraw)/1000);lastDraw=now;ctx.drawImage(video,r.x,r.y,r.w,r.h,0,0,canvas.width,canvas.height);};
+  // Keep the same video track for MediaRecorder throughout the take.
+  const draw=()=>{
+   if(!enabled()){
+    advance=undefined;
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);
+    return;
+   }
+   advance??=createCursorFollower(canvas.width,canvas.height,monitor,point,getZoom());
+   const now=performance.now(),r=advance(point,getZoom(),(now-lastDraw)/1000);
+   lastDraw=now;
+   ctx.drawImage(video,r.x,r.y,r.w,r.h,0,0,canvas.width,canvas.height);
+  };
   draw();stream=canvas.captureStream(fps);
   worker=new Worker('/worklets/cursor-follow.js');
   worker.onmessage=()=>{
-   if(stopped||busy)return;busy=true;
+   if(stopped)return;
+   if(!enabled()){draw();return;}
+   if(busy)return;busy=true;
    void native.core.invoke<{x:number;y:number}>('recording_cursor_position').then(value=>{
     if(stopped)return;point=value;draw();
-   }).catch(()=>{if(!stopped){stop();onError('Se perdió el seguimiento del cursor. La toma se ha detenido; vuelve a elegir la pantalla.');}}).finally(()=>{busy=false;});
+   }).catch(()=>{if(!stopped&&enabled()){stop();onError('Se perdió el seguimiento del cursor. La toma se ha detenido; vuelve a elegir la pantalla.');}}).finally(()=>{busy=false;});
   };
   worker.onerror=()=>{if(!stopped){stop();onError('No se pudo actualizar el seguimiento del cursor.');}};
   worker.postMessage(fps);

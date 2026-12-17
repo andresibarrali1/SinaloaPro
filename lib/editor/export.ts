@@ -1,4 +1,6 @@
-import { Output, BufferTarget, StreamTarget, Mp4OutputFormat, WebMOutputFormat, WavOutputFormat, Mp3OutputFormat, CanvasSource, AudioBufferSource, canEncodeVideo, canEncodeAudio, Quality } from 'mediabunny';
+import {canvasVideoSample} from './video-color';
+import {ClipTempoState} from './clip-tempo';
+import { Output, BufferTarget, StreamTarget, Mp4OutputFormat, WebMOutputFormat, WavOutputFormat, Mp3OutputFormat, VideoSampleSource, AudioBufferSource, canEncodeVideo, canEncodeAudio, Quality } from 'mediabunny';
 import { Project, seconds, ticks, FPS, endTime } from './project';
 import { MediaLibrary } from './media';
 import { compose, type ComposeOptions } from './compositor';
@@ -25,6 +27,15 @@ export function resolveRange(p:Project,s:ExportSettings){const useRange=s.scope=
 export function plannedFrames(fps:FPS,range:{start:number;end:number}){const value=fps.num/fps.den;return {fps:value,frames:Math.max(0,Math.ceil(seconds(range.end-range.start)*value))};}
 let mp3Ready:Promise<void>|undefined;
 async function ensureMp3(){await (mp3Ready??= (async()=>{if(!await canEncodeAudio('mp3')){const {registerMp3Encoder}=await import('@mediabunny/mp3-encoder');registerMp3Encoder();}})());}
+// El codificador AAC de Windows admite hasta 192 kbps para estéreo.
+export function audioBitrate(s:Pick<ExportSettings,'format'|'quality'|'includeVideo'>){
+ if(s.format==='mp3')return MP3_BITRATE[s.quality];
+ if(s.format==='mp4'&&!s.includeVideo)return {draft:96000,medium:128000,high:160000,master:192000}[s.quality];
+ if(s.quality==='draft')return 96000;
+ if(s.format==='webm'&&s.quality==='master')return 256000;
+ if(!s.includeVideo&&s.quality==='medium')return 128000;
+ return 192000;
+}
 export const MP3_BITRATE:Record<ExportQuality,number>={draft:96000,medium:128000,high:192000,master:320000};
 export async function capabilities(width=1280,height=720,sampleRate=48000){
  await ensureMp3();
@@ -63,18 +74,19 @@ async function renderProjectFrames(p:Project,library:MediaLibrary,s:ExportSettin
  const audioOk=wantsAudio?await canEncodeAudio(audioCodec,{sampleRate:p.sampleRate,numberOfChannels:2}):true;
  if(!audioOk)throw new Error(`Este navegador no puede codificar audio ${audioCodec.toUpperCase()}. Prueba el formato WebM o exporta solo audio en WAV.`);
  const videoQuality=new Quality(s.bitrateMbps?{bitrate:Math.round(s.bitrateMbps*1e6)}:QUALITY_LEVEL[s.quality]);
- const audioQuality=new Quality({bitrate:s.format==='mp3'?MP3_BITRATE[s.quality]:s.quality==='draft'?96000:s.quality==='master'?256000:192000});
+ const audioQuality=new Quality({bitrate:audioBitrate(s)});
  const canvas=document.createElement('canvas');canvas.width=s.width;canvas.height=s.height;
  // El contador sale de los avisos de escritura del destino, que valen para las dos formas de guardar: el archivo
  // (donde también se reescriben zonas al final) y el búfer en memoria.
  const target=destination?new StreamTarget(destination.stream,{chunked:true,chunkSize:4*1024*1024}):new BufferTarget();
  let written=0;target.on('write',({end})=>{if(end>written)written=end;});
  const output=new Output({format:s.format==='mp4'?new Mp4OutputFormat():s.format==='webm'?new WebMOutputFormat():s.format==='mp3'?new Mp3OutputFormat():new WavOutputFormat(),target});
- const video=wantsVideo?new CanvasSource(canvas,{codec:s.format==='mp4'?'avc':'vp9',quality:videoQuality}):null;
+ const video=wantsVideo?new VideoSampleSource({codec:s.format==='mp4'?'avc':'vp9',quality:videoQuality}):null;
  const audio=wantsAudio?new AudioBufferSource({codec:audioCodec,...(s.format==='wav'?{}:{quality:audioQuality}),transform:{sampleRate:p.sampleRate,numberOfChannels:2}}):null;
  if(video)output.addVideoTrack(video,{frameRate:fps});
  if(audio)output.addAudioTrack(audio);
  const duration=seconds(range.end-range.start),started=performance.now(),yieldToUi=yielder();
+ const clipTempo=new ClipTempoState();
  const blockSamples=Math.max(1024,Math.round(p.sampleRate*.5)),yieldEvery=Math.max(1,Math.round(fps/8));
  let success=false,cancelPromise:Promise<void>|null=null,audioCursor=0;
  const cancel=()=>{cancelPromise ||= output.cancel();void cancelPromise.catch(()=>{});};
@@ -85,11 +97,11 @@ async function renderProjectFrames(p:Project,library:MediaLibrary,s:ExportSettin
   await output.start();signal.addEventListener('abort',cancel,{once:true});
   for(let i=0;i<frames;i++){
    check();
-   if(video){await compose(canvas,p,library,range.start+ticks(i/fps),typeof composeOptions==='function'?composeOptions(range.start+ticks(i/fps)):composeOptions);check();await video.add(i/fps,Math.min(1/fps,duration-i/fps));}
+   if(video){await compose(canvas,p,library,range.start+ticks(i/fps),typeof composeOptions==='function'?composeOptions(range.start+ticks(i/fps)):composeOptions);check();const sample=canvasVideoSample(canvas,i/fps,Math.min(1/fps,duration-i/fps));try{await video.add(sample);}finally{sample.close();}}
    const until=Math.min(duration,(i+1)/fps),needed=Math.round(until*p.sampleRate);
    if(audio&&(needed-audioCursor>=blockSamples||i===frames-1)){
     while(audioCursor<needed){
-     const count=Math.min(blockSamples,needed-audioCursor),data=mix(p,library,seconds(range.start)+audioCursor/p.sampleRate,count);
+     const count=Math.min(blockSamples,needed-audioCursor),data=mix(p,library,seconds(range.start)+audioCursor/p.sampleRate,count,p.sampleRate,{tempo:clipTempo});
      const buffer=new AudioBuffer({length:count,numberOfChannels:2,sampleRate:p.sampleRate});for(let ch=0;ch<2;ch++)buffer.copyToChannel(data[ch] as Float32Array<ArrayBuffer>,ch);
      await audio.add(buffer);audioCursor+=count;
     }
@@ -100,7 +112,7 @@ async function renderProjectFrames(p:Project,library:MediaLibrary,s:ExportSettin
   check();report(frames,'finalizando');
   video?.close();audio?.close();await output.finalize();check();
   const elapsedMs=performance.now()-started;success=true;
-  const mime=s.format==='mp4'?'video/mp4':s.format==='webm'?'video/webm':s.format==='mp3'?'audio/mpeg':'audio/wav';
+  const mime=s.format==='mp4'?(video?'video/mp4':'audio/mp4'):s.format==='webm'?(video?'video/webm':'audio/webm'):s.format==='mp3'?'audio/mpeg':'audio/wav';
   // Con destino no hay Blob: el archivo ya está en disco (el flujo lo cerró `finalize`) y solo vuelve su tamaño.
   const blob=!destination&&target instanceof BufferTarget&&target.buffer?new Blob([target.buffer],{type:mime}):null;
   return {blob,bytes:blob?.size??written,file:!!destination,elapsedMs,frames,format:s.format};
