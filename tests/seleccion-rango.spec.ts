@@ -57,15 +57,85 @@ async function montarTresClips(page: Page) {
   return tramos;
 }
 
+for (const first of ['video', 'audio'] as const) {
+  test(`U conserva solo los elementos de ${first} si el primer clic fue en ${first}`, async ({ page }) => {
+    await montarTresClips(page);
+    await page.locator('.timeline-event.' + first).first().click();
+    await page.locator('.timeline-event.video').nth(2).click({ modifiers: ['Shift'] });
+    const selected = page.locator('.timeline-event.selected');
+    await expect(selected).toHaveCount(6);
+    const other = page.locator(first === 'video' ? '.timeline-event.audio.selected' : '.timeline-event.video.selected');
+    await other.nth(1).click({ modifiers: ['Control'] });
+    await expect(selected).toHaveCount(5);
+    const ids = await page.locator('.timeline-event.selected.' + first).evaluateAll(nodes => nodes.map(node => node.getAttribute('data-event-id')));
+    expect(ids).toHaveLength(3);
+    await page.keyboard.press('u');
+    await expect(selected).toHaveCount(3);
+    expect(await selected.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-event-id')))).toEqual(ids);
+    await page.keyboard.press('Delete');
+    await expect(page.locator('.timeline-event.video')).toHaveCount(first === 'video' ? 0 : 3);
+    await expect(page.locator('.timeline-event.audio')).toHaveCount(first === 'audio' ? 1 : 4);
+  });
+}
+
+test('Los fundidos de vídeo y audio enlazados se ajustan por separado', async ({page}) => {
+  const [first] = await montarTresClips(page);
+  const video = page.locator(`[data-event-id="${first.id}"]`);
+  const audio = page.locator('.timeline-event.audio').first();
+  const audioId = await audio.getAttribute('data-event-id');
+  const original = (await proyectoGuardado(page))!.events!;
+  await video.click();
+  await expect(page.locator('.timeline-event.selected')).toHaveCount(2);
+  for (const [clip,side,dx] of [[video,'in',40],[audio,'out',-40]] as const) {
+    const handle = (await clip.locator('.fade-handle.'+side).boundingBox())!;
+    const x=handle.x+handle.width/2, y=handle.y+handle.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+dx,y,{steps:6});
+    await page.mouse.up();
+  }
+  const saved = await esperarProyecto(page, p=>!!p.events?.some(e=>e.id===audioId&&e.fadeOut>0),'fundido de salida de audio');
+  for(const before of original){
+    const after=saved.events!.find(e=>e.id===before.id)!;
+    if(before.id===first.id)expect(after.fadeIn).toBeGreaterThan(0);
+    else expect(after.fadeIn).toBe(before.fadeIn);
+    if(before.id===audioId)expect(after.fadeOut).toBeGreaterThan(0);
+    else expect(after.fadeOut).toBe(before.fadeOut);
+  }
+  await expect(page.locator('.timeline-event.selected')).toHaveCount(2);
+  await page.keyboard.press('Control+z');
+  await esperarProyecto(page, p=>!!p.events?.some(e=>e.id===audioId&&e.fadeOut===0)&&videos(p)[0].fadeIn>0,'deshacer solo el fundido de audio');
+});
+
+test('Ctrl+arrastrar conserva la duplicación de vídeo y audio enlazados', async ({ page }) => {
+  await montarTresClips(page);
+  const clip = page.locator('.timeline-event.video').first();
+  await clip.click();
+  const rect = (await clip.boundingBox())!;
+  const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
+  await page.keyboard.down('Control');
+  await page.mouse.down();
+  await page.mouse.move(x + 225, y, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+  await expect(page.locator('.timeline-event.video')).toHaveCount(4);
+  await expect(page.locator('.timeline-event.audio')).toHaveCount(5);
+});
+
 test('Mayús+clic selecciona todo lo que queda entre dos eventos de la línea de tiempo', async ({ page }) => {
   await montarTresClips(page);
   const clips = page.locator('.timeline-event.video');
   // Clic normal en el primero: ancla la selección.
   await clips.nth(0).click();
+  const leerAguja = () => page.locator('.playhead').first().evaluate(el => (el as HTMLElement).style.left);
+  const posicionAncla = await leerAguja();
+  expect(posicionAncla).not.toBe('');
   await expect(page.locator('.timeline-event.video.selected'), 'el clic normal selecciona uno').toHaveCount(1);
   // Mayús+clic en el tercero: entran los tres clips de vídeo y sus audios enlazados (grupos), pero **no** el audio
   // suelto que hay dentro del mismo tramo en otra pista.
   await clips.nth(2).click({ modifiers: ['Shift'] });
+  await expect.poll(leerAguja, { message: 'Mayús+clic conserva la posición de la aguja' }).toBe(posicionAncla);
   await expect(page.locator('.timeline-event.video.selected'), 'Mayús+clic alcanza el del medio').toHaveCount(3);
   await expect(page.locator('.timeline-event.audio.selected'), 'solo los audios agrupados con los vídeos').toHaveCount(3);
   await expect(page.locator('.timeline-event.selected'), 'nada de otras pistas sin agrupar').toHaveCount(6);
@@ -73,9 +143,16 @@ test('Mayús+clic selecciona todo lo que queda entre dos eventos de la línea de
   // Ctrl+clic sigue sumando o quitando de uno en uno: se quita el del medio y quedan dos.
   await clips.nth(1).click({ modifiers: ['Control'] });
   await expect(page.locator('.timeline-event.video.selected'), 'Ctrl+clic quita uno de la selección').toHaveCount(2);
+  expect(await leerAguja(), 'Ctrl+clic conserva la aguja al deseleccionar').toBe(posicionAncla);
+  await clips.nth(1).click({ modifiers: ['Control'] });
+  await expect(page.locator('.timeline-event.video.selected'), 'Ctrl+clic vuelve a seleccionar el clip').toHaveCount(3);
+  expect(await leerAguja(), 'Ctrl+clic conserva la aguja al seleccionar').toBe(posicionAncla);
   // El ancla pasa a ser el último clic sin Mayús: al volver a pulsar el primero y hacer Mayús+clic en el tercero,
   // el rango vuelve a abarcar los tres.
-  await clips.nth(0).click();
+  // La aguja sigue en el centro del primer clip. Evitar su zona de arrastre.
+  const primero = (await clips.nth(0).boundingBox())!;
+  await clips.nth(0).click({ position: { x: primero.width * .75, y: primero.height / 2 } });
+  await expect.poll(leerAguja, { message: 'El clic normal sigue moviendo la aguja' }).not.toBe(posicionAncla);
   await clips.nth(2).click({ modifiers: ['Shift'] });
   await expect(page.locator('.timeline-event.video.selected'), 'el rango se recalcula desde el ancla nueva').toHaveCount(3);
 });

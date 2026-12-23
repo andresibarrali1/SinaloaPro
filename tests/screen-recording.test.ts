@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clampVolume,
-  micGateSettings,
+  micFilterParameters,
   mixGain,
   pickScreenMime,
   screenCaptureError,
@@ -73,12 +73,11 @@ test('la resolución y los frames se pueden limitar, y el bitrate sube con los p
   assert.match(screenQualityLabel(1920, 1080, 60, 14_929_920), /1920×1080 · 60 fps · 15 Mbps/);
 });
 
-test('la compuerta fina se ajusta con el umbral y las respiraciones', () => {
-  assert.equal(micGateSettings({ noise: false, breaths: false, threshold: -48 }), null);
-  assert.deepEqual(micGateSettings({ noise: true, breaths: false, threshold: -48 }), { threshold: -48, release: 0.15 });
-  // Con el aislador encendido no se sube el umbral: el aislador ya silencia las pausas y subirlo cortaría la voz suave.
-  assert.deepEqual(micGateSettings({ noise: true, breaths: true, threshold: -48 }), { threshold: -48, release: 0.06 });
-  assert.deepEqual(micGateSettings({ noise: false, breaths: true, threshold: -48 }), { threshold: -32, release: 0.06 });
+test('ruido y respiraciones se controlan por separado sin acumular compuertas', () => {
+  for(const noise of [true,false])for(const breaths of [true,false]){
+    const settings=micFilterParameters({noise,breaths,threshold:-54});
+    assert.deepEqual(settings,noise||breaths?{noise:Number(noise),breaths:Number(breaths),threshold:-54}:null);
+  }
 });
 
 test('los errores de captura dicen qué hacer', () => {

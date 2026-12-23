@@ -1,7 +1,5 @@
-// Aislador de voz en tiempo real para el micrófono (AudioWorklet). Resta el ruido estacionario con un perfil
-// adaptativo por frecuencia, protege las frases y cierra una compuerta profunda en las pausas. Se usa en la grabadora
-// de pantalla, donde el audio se graba en directo y no se puede procesar después. El mismo cálculo, en versión de dos
-// pasadas y más precisa, vive en `voice-isolation.ts` para las tomas del Estudio de voz.
+// Limpieza del micrófono en directo. A diferencia del Estudio de voz, aquí solo
+// se dispone del audio pasado y de la ventana actual, sin añadir espera al vídeo.
 
 const SIZE = 1024;
 const HOP = 256;
@@ -67,6 +65,8 @@ class MicDenoiseProcessor extends AudioWorkletProcessor {
     return [
       {name: 'threshold', defaultValue: -48, minValue: -85, maxValue: -10, automationRate: 'k-rate'},
       {name: 'amount', defaultValue: 1, minValue: 0, maxValue: 1, automationRate: 'k-rate'},
+      {name: 'noise', defaultValue: 1, minValue: 0, maxValue: 1, automationRate: 'k-rate'},
+      {name: 'breaths', defaultValue: 1, minValue: 0, maxValue: 1, automationRate: 'k-rate'},
     ];
   }
 
@@ -87,12 +87,19 @@ class MicDenoiseProcessor extends AudioWorkletProcessor {
     this.fifoPos = HOP;
     this.frames = 0;
     this.noiseRms = 0;
-    this.lastVoice = -999;
+    this.lastVoice = -Infinity;
+    this.airSeconds = 0;
+    this.burstSeconds = 0;
+    this.reference = 0;
+    this.seconds = HOP / sampleRate;
+    this.attack = 1 - Math.exp(-this.seconds / .003);
+    this.release = 1 - Math.exp(-this.seconds / .035);
+    this.decay = Math.exp(-this.seconds / 4);
     this.gate = 1;
   }
 
   /** Procesa la última ventana de SIZE muestras y deja el siguiente salto en `fifo`. */
-  processFrame(thresholdDb) {
+  processFrame(thresholdDb, reduceNoise, reduceBreaths) {
     for (let i = 0; i < SIZE; i++) this.frame[i] = this.ring[(this.write + i) % SIZE];
     let energy = 0;
     this.re.fill(0);
@@ -107,43 +114,45 @@ class MicDenoiseProcessor extends AudioWorkletProcessor {
     for (let k = 0; k < BINS; k++) this.power[k] = this.re[k] ** 2 + this.im[k] ** 2;
     const rms = Math.sqrt(energy / SIZE);
 
-    // Planitud espectral aproximada entre 150 Hz y 8 kHz: la voz tiene estructura, el aire no.
+    // Buscar armónicos incluso cuando el volumen de la voz apenas supera el fondo.
     let sum = 0;
+    let peak = 0;
     let logs = 0;
     let used = 0;
     for (let k = 1; k < BINS; k++) {
       const hz = (k * sampleRate) / SIZE;
-      if (hz < 150 || hz > Math.min(8000, sampleRate * 0.45)) continue;
+      if (hz < 85 || hz > Math.min(8000, sampleRate * 0.45)) continue;
       const value = Math.max(1e-20, this.power[k]);
+      if (hz <= 3500) peak = Math.max(peak, value);
       sum += value;
       logs += Math.log(value);
       used++;
     }
     const flatness = used && sum ? Math.exp(logs / used) / (sum / used) : 1;
 
-    if (this.frames === 0 || (this.noiseRms < 1e-6 && rms > 1e-6)) {
-      this.noiseRms = rms > 1e-6 ? rms : 1e-5;
-      for (let k = 0; k < BINS; k++) this.noise[k] = Math.max(1e-20, this.power[k]);
-    }
-    const snrDb = 20 * Math.log10((rms + 1e-12) / Math.max(1e-6, this.noiseRms));
-    const snrGateDb = 2 + (thresholdDb + 60) * (12 / 35);
-    let voice = clamp((snrDb - (snrGateDb - 3)) / 6, 0, 1);
-    const tonal = clamp((0.35 - flatness) / 0.2, 0, 1);
-    voice = Math.max(voice, 0.45 * tonal * clamp((snrDb + 4) / 10, 0, 1));
-    if (voice >= 0.4) this.lastVoice = this.frames;
-    const isVoice = this.frames - this.lastVoice <= 30;
+    const structured = rms > 1e-7 && (flatness < .14 || peak > .095 * sum);
+    this.reference = Math.max(this.reference * this.decay, structured ? rms : 0);
+    this.airSeconds = structured || rms < 1e-7 ? 0 : this.airSeconds + this.seconds;
+    const snr = this.noiseRms ? 20 * Math.log10((rms + 1e-12) / this.noiseRms) : 0;
+    const threshold = 2 + (thresholdDb + 60) * (12 / 35);
+    // Una consonante puede empezar después de varios segundos de ruido continuo.
+    this.burstSeconds = !structured && snr > threshold ? this.burstSeconds + this.seconds : 0;
+    const transient = this.burstSeconds > 0 && this.burstSeconds < .13;
+    if (structured || transient) this.lastVoice = this.frames;
+    const protectedVoice = (this.frames - this.lastVoice) * this.seconds <= .18;
+    const breath = reduceBreaths && !transient && this.airSeconds >= .13 && rms < this.reference * .65
+      && (!this.noiseRms || rms > this.noiseRms * 1.25);
 
-    // Perfil de ruido: baja rápido si la energía cae, sube muy despacio para no comerse una frase.
-    const learn = voice < 0.4 ? 0.06 : 0.0005;
-    for (let k = 0; k < BINS; k++) {
-      const value = Math.max(1e-20, this.power[k]);
-      const rate = value < this.noise[k] ? 0.3 : learn;
-      this.noise[k] += rate * (value - this.noise[k]);
+    // Nunca inicializar el perfil con la primera ventana: puede contener una palabra.
+    // Esperar a una pausa estable y evitar aprender la respiración como fondo.
+    if (this.airSeconds >= .13 && !protectedVoice && (!breath || this.airSeconds > .65)) {
+      const learn = this.noiseRms ? (rms < this.noiseRms ? .15 : .025) : 1;
+      if (reduceNoise) for (let k = 0; k < BINS; k++) this.noise[k] += learn * (this.power[k] - this.noise[k]);
+      this.noiseRms += learn * (rms - this.noiseRms);
     }
-    this.noiseRms += (voice < 0.4 ? 0.06 : 0.0005) * (rms - this.noiseRms);
 
-    const alpha = isVoice ? 2.2 : 4.5;
-    const floor = isVoice ? 0.03 : 0.0008;
+    const alpha = protectedVoice ? 1.9 : 3.5;
+    const floor = protectedVoice ? .19 : .06;
     for (let k = 0; k < BINS; k++) {
       const value = Math.max(1e-20, this.power[k]);
       let gain = Math.sqrt(Math.max(0, (value - alpha * this.noise[k]) / value));
@@ -152,10 +161,11 @@ class MicDenoiseProcessor extends AudioWorkletProcessor {
     }
     for (let k = 0; k < BINS; k++) {
       const hz = (k * sampleRate) / SIZE;
-      const highpass = hz <= 0 ? 0 : 1 / Math.sqrt(1 + (90 / hz) ** 4);
+      const highpass = !reduceNoise ? 1 : hz <= 0 ? 0 : 1 / Math.sqrt(1 + (75 / hz) ** 4);
       this.gains[k] = ((this.smooth[Math.max(0, k - 1)] + 2 * this.smooth[k] + this.smooth[Math.min(BINS - 1, k + 1)]) / 4) * highpass;
     }
-    this.gate += ((isVoice ? 1 : 0.0006) - this.gate) * (isVoice ? 0.55 : 0.08);
+    const target = breath ? .2 : !reduceNoise || protectedVoice || this.airSeconds < .13 ? 1 : .09;
+    this.gate += (target - this.gate) * (target > this.gate ? this.attack : this.release);
     for (let k = 0; k < SIZE; k++) {
       const gain = this.gains[Math.min(k, SIZE - k)] * this.gate;
       this.re[k] *= gain;
@@ -185,7 +195,7 @@ class MicDenoiseProcessor extends AudioWorkletProcessor {
       this.sinceHop++;
       if (this.sinceHop >= HOP) {
         this.sinceHop = 0;
-        this.processFrame(threshold);
+        this.processFrame(threshold, parameters.noise[0] > .5, parameters.breaths[0] > .5);
       }
       target[i] = this.fifoPos < HOP ? this.fifo[this.fifoPos++] * amount : 0;
     }

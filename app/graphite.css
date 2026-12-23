@@ -40,6 +40,7 @@ body, .boot { background: var(--graphite) }
 .editor :is(.panel-toolbar,.preview-transport,.toolbar,.vegas-toolbar,.bottom-toolbar) :is(.compact-select,select,.search,.range-button),
 .editor .goto-timecode input { background: var(--inset) !important; border-color: #484848 !important }
 .editor .track-lane:not(.selected,.drop-target) { background-color: var(--graphite) }
+.editor .track-header[data-track-color]:not(.selected) { background-color: var(--trk-tint, var(--graphite)) }
 .editor .track-lane { background-image: linear-gradient(to right,#363636 1px,transparent 1px); border-bottom-color: #404040 }
 .editor .ruler { background-image: repeating-linear-gradient(to right,#666 0 1px,transparent 1px 7px); border-color: var(--line) }
 .editor .timeline-scrollbar input[type=range] { background: var(--inset) }

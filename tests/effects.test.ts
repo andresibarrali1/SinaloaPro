@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import {createCanvas} from '@napi-rs/canvas';
 import {compose} from '../lib/editor/compositor';
 import {MediaLibrary} from '../lib/editor/media';
-import {Project,VideoEffect,VideoEffectKind,generator,newEvent,newProject,ticks} from '../lib/editor/project';
+import {Project,VideoEffect,VideoEffectKind,generator,newEvent,newProject,ticks,parseProject} from '../lib/editor/project';
+import {neutralCorrection,correctColor,type ColorCorrection} from '../lib/editor/color-correction';
 import {EFFECT_KINDS,EFFECT_LABEL,EFFECT_PARAMS,activeEffects,defaultEffect,describeEffect,detectFilterSupport,normalizeEffect,normalizeEffects,usesLayer} from '../lib/editor/effects';
 
 const factory=(width:number,height:number)=>createCanvas(width,height) as unknown as HTMLCanvasElement;
@@ -49,8 +50,76 @@ function imageEvent(project:Project,effects?:VideoEffect[]){
   return event;
 }
 
-test('catálogo: los diecinueve efectos tienen nombre, descripción y parámetros',()=>{
-  assert.equal(EFFECT_KINDS.length,19);
+test('corrección de color conserva el original, permite mezclar y se guarda en el proyecto',async()=>{
+  const fx=defaultEffect('colorCorrection','color');
+  const p=withEffects(base('#804020'),[fx]);
+  const sample=async()=>px((await render(parseProject(JSON.stringify(p)))).ctx,12,12);
+  assert.deepEqual(await sample(),[128,64,32,255]);
+  fx.correction={...neutralCorrection,saturation:-100};
+  const gray=await sample();
+  assert.equal(gray[0],gray[1]);
+  assert.equal(gray[1],gray[2]);
+  fx.amount=.5;
+  const half=await sample();
+  assert.ok(half[0]>gray[0]&&half[0]<128);
+  fx.enabled=false;
+  assert.deepEqual(await sample(),[128,64,32,255]);
+});
+
+test('corrección de color ajusta luz, balance y tonos sin cambiar la transparencia',()=>{
+  function sample(value:number, correction:Partial<typeof neutralCorrection>, alpha=1){
+    const ctx=factory(2,2).getContext('2d')!;
+    ctx.fillStyle='rgba('+[value,value,value,alpha].join(',')+')';
+    ctx.fillRect(0,0,2,2);
+    correctColor(ctx,{...neutralCorrection,...correction},1);
+    return px(ctx,0,0);
+  }
+  const warm=sample(128,{temperature:40},.5);
+  assert.ok(warm[0]>warm[1]&&warm[1]>warm[2]);
+  assert.ok(Math.abs(warm[3]-128)<=1);
+  assert.ok(sample(128,{tint:40})[1]<128);
+  assert.ok(sample(128,{exposure:1})[0]>170);
+  assert.ok(sample(64,{contrast:40})[0]<64);
+  assert.ok(sample(30,{shadows:30})[0]>50);
+  assert.ok(sample(225,{highlights:-30})[0]<205);
+});
+
+test('las ruedas aíslan sombras, tonos medios y altas luces al guardar y renderizar',async()=>{
+  const fx=defaultEffect('colorCorrection','wheels');
+  const wheels=['shadowWheel','midtoneWheel','highlightWheel'] as const;
+  for(const [i,key] of wheels.entries()){
+    fx.correction={...neutralCorrection,[key]:{x:0,y:-.75}};
+    for(const [j,color] of ['#202020','#808080','#e0e0e0'].entries()){
+      const p=parseProject(JSON.stringify(withEffects(base(color),[fx])));
+      assert.deepEqual(p.events[0].effects?.[0].correction,fx.correction);
+      const [r,g,b,a]=px((await render(p)).ctx,12,12);
+      assert.equal(a,255);
+      assert.equal(g,b);
+      if(i===j)assert.ok(r-g>35,key);
+      else assert.ok(Math.abs(r-g)<12,key);
+    }
+  }
+});
+
+test('las ruedas se combinan, respetan el alfa y aceptan proyectos sin ruedas',()=>{
+  const sample=(settings:ColorCorrection)=>{
+    const ctx=factory(2,2).getContext('2d')!;
+    ctx.fillStyle='rgba(100,100,100,.5)';
+    ctx.fillRect(0,0,2,2);
+    correctColor(ctx,settings,1);
+    return px(ctx,0,0);
+  };
+  const neutral=sample(neutralCorrection);
+  assert.deepEqual(sample({...neutralCorrection,midtoneWheel:{x:0,y:0}}),neutral);
+  const blue={x:-Math.sqrt(3)/2,y:.5};
+  const mid=sample({...neutralCorrection,midtoneWheel:blue});
+  const combined=sample({...neutralCorrection,midtoneWheel:blue,shadowWheel:blue});
+  assert.ok(mid[2]>mid[0] && combined[2]>mid[2]);
+  assert.equal(combined[3],neutral[3]);
+});
+
+test('catálogo: los veinte efectos tienen nombre, descripción y parámetros',()=>{
+  assert.equal(EFFECT_KINDS.length,20);
   for(const kind of EFFECT_KINDS){
     assert.ok(EFFECT_LABEL[kind],`falta el nombre de ${kind}`);
     assert.ok(EFFECT_PARAMS[kind].length,`faltan los parámetros de ${kind}`);

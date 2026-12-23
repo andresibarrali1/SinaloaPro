@@ -3,7 +3,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newProject, newEvent, ticks } from '../lib/editor/project';
-import { deleteSavedProject, listSavedProjects, loadSavedProject, projectSummary, saveProject } from '../lib/editor/project-library';
+import { availableProjects, deleteSavedProject, listSavedProjects, loadSavedProject, projectSummary, saveProject } from '../lib/editor/project-library';
+
+test('solo se ocultan archivos ausentes y reaparecen al restaurarlos', async () => {
+  const row = projectSummary('local', newProject());
+  const linked = (id:string, error:string) => ({
+    ...row, id, fileHandle: {getFile: async () => {throw new DOMException('',error);}} as unknown as FileSystemFileHandle,
+  });
+  const rows = [row, linked('sin permiso','NotAllowedError'), linked('borrado','NotFoundError'), {...row,id:'escritorio'}];
+  const visible = await availableProjects(rows, async () => ['escritorio']);
+  assert.deepEqual(visible.map(item => item.id), ['local','sin permiso']);
+  rows[2].fileHandle = undefined;
+  assert.deepEqual(await availableProjects(rows, async () => { throw new Error('Sin conexión'); }), rows);
+});
 
 test('el resumen toma el nombre, la duración, la miniatura y los conteos del proyecto', () => {
   const project = newProject();

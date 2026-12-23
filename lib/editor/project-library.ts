@@ -5,6 +5,7 @@
 // Se guardan dos almacenes: `meta` (nombre, fecha, duración, miniatura…, lo que pinta la lista) y `data` (el proyecto
 // entero). Separarlos permite listar la biblioteca sin cargar todos los proyectos en memoria.
 import { Project, endTime, parseProject, seconds } from './project';
+import type {ProjectFileHandle, ProjectPickerWindow} from './project-file';
 
 const DB_NAME = 'corte15-projects';
 const DB_VERSION = 1;
@@ -24,6 +25,7 @@ export type SavedProjectMeta = {
   eventCount: number;
   /** Miniatura del primer medio con imagen, para la tarjeta de la lista. */
   thumbnail?: string;
+  fileHandle?: FileSystemFileHandle;
 };
 
 let database: Promise<IDBDatabase> | null = null;
@@ -88,11 +90,14 @@ export function projectSummary(id: string, project: Project, previous?: SavedPro
 }
 
 /** Guarda (o actualiza) un proyecto. No lanza: si el almacenamiento está lleno o bloqueado devuelve `null`. */
-export async function saveProject(id: string, project: Project): Promise<SavedProjectMeta | null> {
+export async function saveProject(id: string, project: Project, handle?: ProjectFileHandle): Promise<SavedProjectMeta | null> {
   try {
     const db = await openDatabase();
     const previous = await request(db.transaction(META_STORE, 'readonly').objectStore(META_STORE).get(id)) as SavedProjectMeta | undefined;
     const meta = projectSummary(id, project, previous);
+    if (typeof FileSystemFileHandle !== 'undefined' && handle instanceof FileSystemFileHandle) {
+      meta.fileHandle = handle;
+    } else if (!handle && previous?.fileHandle) meta.fileHandle = previous.fileHandle;
     const transaction = db.transaction([META_STORE, DATA_STORE], 'readwrite');
     transaction.objectStore(META_STORE).put(meta);
     transaction.objectStore(DATA_STORE).put(JSON.stringify(project), id);
@@ -103,12 +108,27 @@ export async function saveProject(id: string, project: Project): Promise<SavedPr
   }
 }
 
+// Filtrar sin destruir la copia local permite recuperar la tarjeta si vuelve el archivo.
+export async function availableProjects(rows: SavedProjectMeta[], check?: ProjectPickerWindow['missingProjectIds']) {
+  const missing = new Set(check ? await check(rows.map(row => row.id)).catch(() => []) : []);
+  await Promise.all(rows.map(async ({id, fileHandle}) => {
+    if (!fileHandle) return;
+    try {
+      await fileHandle.getFile();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'NotFoundError') missing.add(id);
+    }
+  }));
+  return rows.filter(row => !missing.has(row.id));
+}
+
 /** Proyectos guardados, del más reciente al más antiguo. */
 export async function listSavedProjects(): Promise<SavedProjectMeta[]> {
   try {
     const db = await openDatabase();
     const rows = await request(db.transaction(META_STORE, 'readonly').objectStore(META_STORE).getAll()) as SavedProjectMeta[];
-    return rows.sort((a, b) => b.updatedAt - a.updatedAt);
+    const check = typeof window === 'undefined' ? undefined : (window as ProjectPickerWindow).missingProjectIds;
+    return availableProjects(rows.sort((a, b) => b.updatedAt - a.updatedAt), check);
   } catch {
     return [];
   }
@@ -133,6 +153,31 @@ export async function deleteSavedProject(id: string): Promise<void> {
   } catch {
     /* si no se puede abrir la biblioteca no hay nada que borrar */
   }
+}
+
+export const PROJECT_CLEANUP_KEY = 'sinaloa-project-cleanup-v1';
+
+function recoveryKeys() {
+  return Object.keys(localStorage).filter(key =>
+    key === 'corte15-autosave-v1' || key.startsWith('corte15-autosave-v1:window:'));
+}
+
+export async function projectCopyCounts() {
+  const db = await openDatabase();
+  const saved = await request(db.transaction(DATA_STORE).objectStore(DATA_STORE).count());
+  return {saved, recovery: recoveryKeys().length};
+}
+
+export async function clearProjectCopies() {
+  const db = await openDatabase();
+  const transaction = db.transaction([META_STORE, DATA_STORE], 'readwrite');
+  transaction.objectStore(META_STORE).clear();
+  transaction.objectStore(DATA_STORE).clear();
+  await finished(transaction);
+  // Keep pending-edit flags and file associations for projects still open in memory.
+  for (const key of recoveryKeys()) localStorage.removeItem(key);
+  localStorage.removeItem('sinaloa-project-file-links');
+  localStorage.setItem(PROJECT_CLEANUP_KEY, crypto.randomUUID());
 }
 
 /** Strict read for cleanup: a failed database read must NEVER authorize deleting media. */

@@ -7,6 +7,7 @@ export type ProjectFileHandle = {
   createWritable(): Promise<{write(data: string): Promise<void>; close(): Promise<void>; abort(): Promise<void>}>;
 };
 export type ProjectPickerWindow = Window & {
+  missingProjectIds?: (ids:string[]) => Promise<string[]>;
   restoreProjectFile?: (id:string) => Promise<ProjectFileHandle|null>;
   showOpenFilePicker?: (options: {multiple: boolean; types: {description: string; accept: Record<string,string[]>}[]}) => Promise<ProjectFileHandle[]>;
 };

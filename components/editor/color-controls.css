@@ -1,0 +1,39 @@
+.color-correction { display: grid; gap: 10px; margin: 10px 0 14px }
+.wheel-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; padding: 4px 0 }
+.wheel-channel { display: grid; grid-template-columns: 100%; justify-items: center; align-content: start; gap: 10px; min-width: 0 }
+.wheel-channel strong { font-size: 12px; font-weight: 550; color: #ededed; text-align: center }
+.wheel-disc {
+  position: relative; width: min(92%, 136px); aspect-ratio: 1; border-radius: 50%; touch-action: none;
+  cursor: crosshair; user-select: none; box-shadow: 0 0 0 2px #151515, 0 0 0 3px #505050;
+  background:
+    linear-gradient(#2225,#2225) center / 1px 100% no-repeat,
+    linear-gradient(#2225,#2225) center / 100% 1px no-repeat,
+    radial-gradient(circle closest-side, transparent 48%, #fff6 49%, transparent 51%),
+    radial-gradient(circle closest-side,#ddd,transparent),
+    conic-gradient(#ff4141,#ffed30,#26e563,#26edef,#4656ff,#ee43f8,#ff4141);
+}
+.wheel-disc:focus-visible { outline: 2px solid #77baff; outline-offset: 4px }
+.wheel-disc i {
+  position: absolute; transform: translate(-50%,-50%); border: 2px solid white; width: 12px; height: 12px;
+  border-radius: 50%; box-shadow: 0 0 0 1.5px #151515, inset 0 0 0 1px #151515; pointer-events: none;
+}
+.wheel-readout { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-variant-numeric: tabular-nums; color: #bcdcff; flex-wrap: wrap }
+.editor-dialog .wheel-channel .wheel-readout button { padding: 3px; min-height: 22px; min-width: 22px; display: grid; place-items: center }
+.color-correction .wheel-panel p { margin: 5px 0 0; font-size: 11px; color: #bbb }
+.color-presets { display: flex; gap: 6px; flex-wrap: wrap }
+.color-correction fieldset { min-width: 0; padding: 4px 12px 9px; background: #222; border: 1px solid #454545; border-radius: 9px }
+.color-correction legend { color: #8dc7ff; font-size: 12px; font-weight: 600; padding: 0 6px }
+.correction-row { display: grid; grid-template-columns: 100px minmax(42px,1fr) 66px; gap: 10px; align-items: center; min-height: 36px; font-size: 12px }
+.editor-dialog .correction-row input[type=number] { width: 100%; min-width: 0; padding: 4px 6px; font-variant-numeric: tabular-nums; text-align: right }
+.editor-dialog .correction-row input[type=range] {
+  --ramp: linear-gradient(90deg,#505050,#ddd);
+  appearance: none; cursor: pointer; margin: 0; padding: 0; width: 100%; min-width: 0;
+  background: linear-gradient(#fff9,#fff9) center / 1px 14px no-repeat, var(--ramp) center / 100% 6px no-repeat;
+  height: 22px; border: none;
+}
+.editor-dialog .correction-row input.temperature { --ramp: linear-gradient(90deg,#569dff,#ddd,#ffb743) }
+.editor-dialog .correction-row input.tint { --ramp: linear-gradient(90deg,#53ce88,#ddd,#ef76c9) }
+.editor-dialog .correction-row input.saturation { --ramp: linear-gradient(90deg,#777,#e38878,#ff4126) }
+.correction-row input[type=range]::-webkit-slider-thumb {
+  appearance: none; width: 13px; height: 13px; border-radius: 50%; background: #65b2ff; border: 2px solid #d6ecff; box-shadow: 0 1px 4px #000a;
+}

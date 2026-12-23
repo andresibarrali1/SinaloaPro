@@ -69,8 +69,8 @@ export type Keyframe = Transform & { time: number; mask?: CropMask; curve?: Ease
 // Efectos de vídeo del catálogo de VEGAS 15 que este editor sabe aplicar (ver lib/editor/effects.ts).
 export type TrackPoint = {frame:number;time:number;x:number;y:number;w:number;h:number;ok:boolean};
 export type TrackingData = {fps:number;width:number;height:number;points:TrackPoint[]};
-export type VideoEffectKind = 'tracking'|'blur'|'blackAndWhite'|'sepia'|'invert'|'chromaKey'|'pixelate'|'mirror'|'border'|'vignette'|'glow'|'chromaticAberration'|'filmGrain'|'posterize'|'tealOrange'|'bleachBypass'|'vhs'|'lightLeak'|'halation';
-export type VideoEffect = { trackingData?:TrackingData; trackingMode?:'box'|'camera'; trackingZoom?:number; id: string; kind: VideoEffectKind; enabled: boolean; amount: number; size: number; color: string; softness: number; horizontal: boolean; vertical: boolean };
+export type VideoEffectKind = 'colorCorrection'|'tracking'|'blur'|'blackAndWhite'|'sepia'|'invert'|'chromaKey'|'pixelate'|'mirror'|'border'|'vignette'|'glow'|'chromaticAberration'|'filmGrain'|'posterize'|'tealOrange'|'bleachBypass'|'vhs'|'lightLeak'|'halation';
+export type VideoEffect = { correction?: import('./color-correction').ColorCorrection; trackingData?:TrackingData; trackingMode?:'box'|'camera'; trackingZoom?:number; id: string; kind: VideoEffectKind; enabled: boolean; amount: number; size: number; color: string; softness: number; horizontal: boolean; vertical: boolean };
 // Generadores de medios: el evento de color puede ser liso, degradado, tablero, barras o ruido.
 export type GeneratorKind = 'solid'|'gradient'|'checkerboard'|'bars'|'noise';
 export type Generator = { kind: GeneratorKind; color: string; color2: string; angle: number; size: number; amount: number };
@@ -116,7 +116,8 @@ export function removeEnvelopePoint(points: AudioPoint[]|undefined, time: number
 export type AudioEffectKind = 'eq'|'compressor'|'limiter'|'gate'|'distortion'|'delay'|'reverb'|'phone';
 export type AudioEffect = { id: string; kind: AudioEffectKind; enabled: boolean; amount: number; threshold: number; ratio: number; attack: number; release: number; makeup: number; time: number; feedback: number; damping: number; low: number; mid: number; high: number };
 export type TrackButton = 'motion'|'effects'|'composite'|'automation'|'blur';
-export type Track = { parentId?: string; effects?: VideoEffect[]; keys?: Keyframe[]; automationMode?: 'off'|'read'; showAutomation?: boolean; bypassMotionBlur?: boolean; motionBlurFrames?: number; visibleButtons?: TrackButton[]; id: string; name: string; kind: 'video'|'audio'; mute: boolean; solo: boolean; gain: number; pan: number; height: number; transform: Transform; composite?: CompositeMode; busId?: string; volumeCurve?: AudioPoint[]; panCurve?: AudioPoint[]; inserts?: AudioEffect[] };
+export type TrackColor = 'green'|'blue'|'emerald'|'purple';
+export type Track = { parentId?: string; color?: TrackColor; effects?: VideoEffect[]; keys?: Keyframe[]; automationMode?: 'off'|'read'; showAutomation?: boolean; bypassMotionBlur?: boolean; motionBlurFrames?: number; visibleButtons?: TrackButton[]; id: string; name: string; kind: 'video'|'audio'; mute: boolean; solo: boolean; gain: number; pan: number; height: number; transform: Transform; composite?: CompositeMode; busId?: string; volumeCurve?: AudioPoint[]; panCurve?: AudioPoint[]; inserts?: AudioEffect[] };
 // Modo de re-muestreo del evento, como los tres botones del diálogo «Propiedades» de VEGAS 15. Los nombres
 // españoles son los de su tabla de cadenas (idioma 1034 del ejecutable), con los aceleradores quitados.
 export type ResampleMode = 'project'|'force'|'off';

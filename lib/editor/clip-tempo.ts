@@ -1,5 +1,6 @@
 import {PreviewTempo} from './preview-tempo';
-import {PCM_INT16_SCALE, type PCM} from './media';
+import {PCM_INT16_SCALE} from './media';
+import type {PreviewPCM as PCM} from './preview-audio-cache';
 import {sourceTime, seconds, ticks, type Event, type FPS} from './project';
 
 type Stream = {pcm:PCM; signature:string; next:number; tempo:PreviewTempo};
@@ -27,7 +28,12 @@ export class ClipTempoState {
      if(local<0||local>=duration)continue;
      const at=sourceTime(snapshot,ticks(local),mediaDuration,fps)*pcm.sampleRate;
      const k=Math.floor(at),fraction=at-k;
-     if(k<0||k>=left.length)continue;
+     if(k<0)continue;
+     if(pcm.sample){
+      for(let ch=0;ch<2;ch++)out[ch][i]=pcm.sample(k,ch)*(1-fraction)+pcm.sample(k+1,ch)*fraction;
+      continue;
+     }
+     if(k>=left.length)continue;
      out[0][i]=(left[k]*(1-fraction)+(left[k+1]??0)*fraction)*scales[0];
      out[1][i]=(right[k]*(1-fraction)+(right[k+1]??0)*fraction)*scales[1];
     }

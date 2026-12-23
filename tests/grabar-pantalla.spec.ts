@@ -33,6 +33,7 @@ async function capturaFalsa(page: Page, options?: { cancelar?: boolean }) {
     oscillator.start();
     const microphone = (() => {
       const context = new AudioContext();
+      document.addEventListener('click', () => void context.resume(), { once: true });
       const out = context.createMediaStreamDestination();
       const source = context.createOscillator();
       const level = context.createGain();
@@ -58,6 +59,82 @@ async function arrancar(page: Page) {
   await page.goto('/?bienvenida=no');
   await expect(page.locator('.vegas-toolbar')).toBeVisible({ timeout: 30000 });
 }
+
+test('prueba de micrófono compara la misma toma y conserva la entrada de pantalla', async ({ page }) => {
+  await capturaFalsa(page);
+  await arrancar(page);
+  await page.evaluate(() => {
+    const media = navigator.mediaDevices;
+    const mic = media.getUserMedia.bind(media);
+    const display = media.getDisplayMedia.bind(media);
+    const state = (window as any).__micTest = {
+      screens: 0, tracks: [] as MediaStreamTrack[], params: [] as AudioWorkletNodeOptions['parameterData'][],
+    };
+    media.getUserMedia = async options => {
+      const stream = await mic(options);
+      state.tracks.push(...stream.getAudioTracks());
+      return stream;
+    };
+    media.getDisplayMedia = async options => { state.screens++; return display(options); };
+    window.AudioWorkletNode = class extends AudioWorkletNode {
+      constructor(ctx: BaseAudioContext, name: string, options?: AudioWorkletNodeOptions) {
+        super(ctx, name, options);
+        if (name === 'mic-denoise') state.params.push(options?.parameterData);
+      }
+    };
+  });
+  await page.getByRole('button', { name: 'Grabar pantalla', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const panel = dialog.getByRole('group', { name: 'Prueba de micrófono' });
+  const start = panel.getByText('Probar micrófono');
+  const off = panel.getByText('Sin «Solo mi voz»');
+  const on = panel.getByText('Con «Solo mi voz»');
+  await start.click();
+  await panel.getByText('Detener prueba').waitFor();
+  const meter = panel.getByRole('meter', { name: 'Nivel de entrada del micrófono' });
+  await expect(meter).toHaveAttribute('aria-valuenow', '-34');
+  await page.waitForTimeout(1500);
+  await panel.getByText('Detener prueba').click();
+  await expect(meter).toHaveCount(0);
+  await off.click();
+  const params = () => page.evaluate(() => (window as any).__micTest.params);
+  await expect.poll(params).toEqual([expect.objectContaining({ noise: 0, breaths: 1 })]);
+  await on.click();
+  await expect(off).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(params).toHaveLength(2);
+  const [a, b] = await params();
+  expect(b).toEqual({ ...a, noise: 1 });
+  await expect(on).toHaveAttribute('aria-pressed', 'false');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  const tracks = () => page.evaluate(() => (window as any).__micTest.tracks.map((t: MediaStreamTrack) => t.readyState));
+  expect(await tracks()).toEqual(['ended']);
+  expect(await page.evaluate(() => (window as any).__micTest.screens)).toBe(0);
+  await panel.getByLabel('Descartar prueba').click();
+  await dialog.getByRole('button', { name: 'Elegir pantalla o ventana' }).click();
+  await expect(dialog.locator('.screen-audio-row button').first()).toBeEnabled();
+  await start.click();
+  await expect(meter).toHaveAttribute('aria-valuenow', '-34');
+  await expect(on).toBeVisible({ timeout: 10000 });
+  await expect(meter).toHaveCount(0);
+  expect(await tracks()).toEqual(['ended', 'live']);
+  await on.click();
+  await dialog.getByRole('button', { name: 'Grabar', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+});
+
+test('prueba de micrófono informa si falta permiso y se oculta sin entrada', async ({ page }) => {
+  await capturaFalsa(page);
+  await arrancar(page);
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('denegado', 'NotAllowedError'); };
+  });
+  await page.getByRole('button', { name: 'Grabar pantalla', exact: true }).click();
+  const panel = page.getByRole('group', { name: 'Prueba de micrófono' });
+  await panel.getByText('Probar micrófono').click();
+  await expect(panel.getByRole('alert')).toContainText('No hay permiso');
+  await page.locator('.screen-audio select').selectOption('none');
+  await expect(panel).toHaveCount(0);
+});
 
 test('grabar pantalla mezcla micrófono y escritorio y la toma entra en la línea de tiempo', async ({ page }) => {
   await capturaFalsa(page);
@@ -220,7 +297,7 @@ test('si se cancela el selector de pantalla se avisa y se puede reintentar', asy
   await expect(dialogo.getByRole('alert')).toContainText('Se canceló la selección de pantalla');
   await expect(dialogo.getByRole('button', { name: 'Elegir pantalla o ventana' })).toBeEnabled();
   await expect(dialogo.locator('.screen-audio-row button').nth(0)).toBeDisabled();
-  await dialogo.getByRole('button', { name: 'Cerrar' }).click();
+  await dialogo.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
@@ -244,7 +321,7 @@ test('recuerda calidad, micrófono, volúmenes, silencios y filtros para la pró
   await dialogo.getByRole('checkbox', { name: 'Quitar respiraciones' }).uncheck();
   await expect(dialogo.locator('.screen-filter-count')).toHaveText('3');
   // Cerrar en «lista para grabar» pide confirmación porque hay una fuente preparada.
-  await dialogo.getByRole('button', { name: 'Cerrar' }).click();
+  await dialogo.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await dialogo.getByRole('button', { name: 'Descartar grabación' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 

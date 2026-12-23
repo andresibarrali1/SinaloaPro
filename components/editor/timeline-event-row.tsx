@@ -12,7 +12,7 @@ import { Crop, Link, Type } from "lucide-react";
 import { AudioWaveform } from "./audio-waveform";
 import { EventOpacity } from "./event-opacity";
 import { TRANSITION_LABEL } from "@/lib/editor/transitions";
-import { seconds, type Event, type Media } from "@/lib/editor/project";
+import { seconds, type Event, type Media, type TrackColor } from "@/lib/editor/project";
 
 export type TimelineDragMode = "move" | "left" | "right" | "fadeIn" | "fadeOut";
 
@@ -35,6 +35,7 @@ export type TimelineEventRowProps = {
   waveSource?: WaveformSourceReader;
   zoom: number;
   trackKind: "video" | "audio";
+  eventColor?: TrackColor;
   selected: boolean;
   groupMember: boolean;
   locked: boolean;
@@ -53,6 +54,7 @@ export const TimelineEventRow = memo(function TimelineEventRow({
   waveSource,
   zoom,
   trackKind,
+  eventColor,
   selected,
   groupMember,
   locked,
@@ -61,6 +63,7 @@ export const TimelineEventRow = memo(function TimelineEventRow({
   actions,
 }: TimelineEventRowProps) {
   const width = Math.max(4, seconds(event.duration) * zoom);
+  const resolvedColor: TrackColor = eventColor ?? (trackKind === "audio" ? "green" : "blue");
   // El botón ƒx y el doble clic abren la ventana de efectos; en un texto (o subtítulo) siempre, aunque la pila
   // esté vacía, porque ahí se añaden los acabados. Para un vídeo sin efectos, ƒx sigue abriendo sus propiedades.
   const fxDialog = event.kind === "text" || event.effects?.length ? "effects" : "event";
@@ -73,6 +76,8 @@ export const TimelineEventRow = memo(function TimelineEventRow({
       tabIndex={0}
       aria-label={label}
       data-event-id={event.id}
+      data-event-kind={event.adjustmentLayer ? "adjustment" : event.kind}
+      data-event-color={resolvedColor}
       className={`timeline-event ${trackKind} ${selected ? "selected" : ""} ${groupMember ? "group-member" : ""}`}
       style={{ left: seconds(event.start) * zoom, width }}
       onPointerDown={(ev) => actions.drag(ev, event, "move")}
@@ -135,6 +140,8 @@ export const TimelineEventRow = memo(function TimelineEventRow({
           <div className="event-thumbnails" style={{ backgroundImage: `url(${media.thumbnail})` }} />
         ) : event.kind === "text" ? (
           <span className="event-text">{event.text}</span>
+        ) : event.adjustmentLayer ? (
+          <span className="event-adjustment">Capa de efectos</span>
         ) : (
           <span className="event-color" style={{ backgroundColor: event.color }} />
         )}

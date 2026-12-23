@@ -151,11 +151,11 @@
   border-color: #3c4d63;
 }
 .editor .ruler-tick { color: #c4d2e7; border-color: #7791b2; font: 11px Consolas,monospace; padding-left: 4px }
-.editor .track-header { border-left-color: #26476c; background: #1b2737; border-bottom-color: #0b111a; box-shadow: inset 3px 0 #6ab4ff }
-.editor .track-header.audio { border-left-color: #20554e; background: #192c31; box-shadow: inset 3px 0 #52d5b5 }
+.editor .track-header { border-left-color: var(--trk-bar, #084568); background: var(--trk-tint, #151f26); border-bottom-color: #0b111a; box-shadow: inset 3px 0 var(--trk-accent, #14b6eb) }
+.editor .track-header.audio { border-left-color: var(--trk-bar, #074b13); background: var(--trk-tint, #152218); box-shadow: inset 3px 0 var(--trk-accent, #0ee042) }
 .editor .track-label { padding-left: 3px }
-.editor .track-label > svg { color: var(--blue) }
-.editor .audio .track-label > svg { color: var(--mint) }
+.editor .track-label > svg { color: var(--trk-accent, var(--blue)) }
+.editor .audio .track-label > svg { color: var(--trk-accent, var(--mint)) }
 .editor .track-label button { border-radius: 4px; font-family: inherit }
 .editor .track-label button[title^="Propiedades"] { font-size: 12px; font-weight: 600 }
 .editor .track-label button[aria-pressed] { border-radius: 5px; width: 19px; height: 18px; border-color: #516580; color: #d7e5f6; background: #28374a }
@@ -163,21 +163,44 @@
 .editor .track-label button.lit-solo { color: #231803; background: #ffd27a; border-color: #ffe199 }
 .editor .track-video-buttons button { background: #25374b; border-color: #40536d; color: #ccdcf0; border-radius: 4px }
 .editor .track-level, .editor .pan-label { color: #bccde2 }
-.editor #track-headers .track-header.selected { background: #254369; outline-color: #80bdff; box-shadow: inset 3px 0 #90caff }
-.editor #track-headers .track-header.selected.audio { background: #20514c; outline-color: var(--mint); box-shadow: inset 3px 0 var(--mint) }
+.editor #track-headers .track-header.selected { background: var(--trk-selected, #12364c); outline-color: var(--trk-accent, #80bdff); box-shadow: inset 3px 0 var(--trk-accent, #90caff) }
+.editor #track-headers .track-header.selected.audio { background: var(--trk-selected, #13391a); outline-color: var(--trk-accent, #0ee042); box-shadow: inset 3px 0 var(--trk-accent, #0ee042) }
 .editor .track-lane {
   background-color: #131c28;
   background-image: linear-gradient(to right,#2b394b 1px,transparent 1px);
   border-bottom: 1px solid #334155;
 }
 .editor .track-lane.audio { background-color: #111f25 }
-.editor .track-lane.selected { background-color: #1c3048 }
-.editor .track-lane.audio.selected { background-color: #183435 }
-.editor .track-lane.drop-target { background-color: #254a64; outline: 2px dashed var(--blue); outline-offset: -2px }
-.editor .timeline-event { background: #264f82; color: #eef6ff; border-radius: 6px; border-color: #4f8cc8 }
-.editor .timeline-event.audio { background: #18584f; border-color: #368f81; color: #91f4da }
-.editor .event-title { background: #1e4067; border-color: #173553; color: #eef6ff; font: 500 11px "Segoe UI",sans-serif }
-.editor .audio .event-title { background: #17443f; border-color: #102e2b }
+.editor .track-lane.selected { background-color: var(--trk-lane-selected, #0e2330) }
+.editor .track-lane.audio.selected { background-color: var(--trk-lane-selected, #0e2412) }
+.editor .track-lane.drop-target { background-color: #254a64; outline: 2px dashed var(--trk-accent, var(--blue)); outline-offset: -2px }
+
+/* Paletas de la línea de tiempo: verde, azul/cian, esmeralda y morado. */
+.editor [data-track-color="green"], .editor .timeline-event[data-event-color="green"] {
+  --trk-bar: #074b13; --trk-accent: #0ee042; --trk-tint: #152218; --trk-selected: #13391a; --trk-lane-selected: #0e2412;
+  --ev-bg: #04380c; --ev-title-bg: #074b13; --ev-title-border: #10601e; --ev-border: #208833; --ev-ink: #e0ffe3;
+  --wave-fill: #0ee042; --wave-edge: #58f57e; --wave-center: #022107;
+}
+.editor [data-track-color="blue"], .editor .timeline-event[data-event-color="blue"] {
+  --trk-bar: #084568; --trk-accent: #14b6eb; --trk-tint: #151f26; --trk-selected: #12364c; --trk-lane-selected: #0e2330;
+  --ev-bg: #04334e; --ev-title-bg: #084568; --ev-title-border: #115880; --ev-border: #1f87ba; --ev-ink: #e2f6ff;
+  --wave-fill: #14b6eb; --wave-edge: #5cd6fb; --wave-center: #022033;
+}
+.editor [data-track-color="emerald"], .editor .timeline-event[data-event-color="emerald"] {
+  --trk-bar: #0c3f27; --trk-accent: #33c47e; --trk-tint: #15201b; --trk-selected: #133827; --trk-lane-selected: #0d2318;
+  --ev-bg: #072d1b; --ev-title-bg: #0c3f27; --ev-title-border: #155637; --ev-border: #248053; --ev-ink: #dcffed;
+  --wave-fill: #33c47e; --wave-edge: #6ee0a6; --wave-center: #041b10;
+}
+.editor [data-track-color="purple"], .editor .timeline-event[data-event-color="purple"] {
+  --trk-bar: #521065; --trk-accent: #e48ef9; --trk-tint: #221726; --trk-selected: #3f164c; --trk-lane-selected: #281131;
+  --ev-bg: #6a1682; --ev-title-bg: #521065; --ev-title-border: #420b52; --ev-border: #c05ed9; --ev-ink: #fce8ff;
+  --wave-fill: #ef9efa; --wave-edge: #470b58; --wave-center: #3a0748;
+}
+
+.editor .timeline-event { background: var(--ev-bg, #04334e); color: var(--ev-ink, #e2f6ff); border-radius: 6px; border-color: var(--ev-border, #1f87ba) }
+.editor .timeline-event.audio { background: var(--ev-bg, #04380c); border-color: var(--ev-border, #208833); color: var(--ev-ink, #e0ffe3) }
+.editor .event-title { background: var(--ev-title-bg, #084568); border-color: var(--ev-title-border, #115880); color: var(--ev-ink, #e2f6ff); font: 500 11px "Segoe UI",sans-serif }
+.editor .audio .event-title { background: var(--ev-title-bg, #074b13); border-color: var(--ev-title-border, #10601e) }
 .editor .timeline-event.selected { outline: 2px solid #ffce73; outline-offset: -2px }
 .editor .timeline-event.selected .event-title { color: #ffdf98 }
 .editor .playhead { background: #ff797a; box-shadow: 1px 0 #14090aaa }
@@ -253,10 +276,10 @@
   .editor .preview-meta { padding-block: 1px }
   .editor .meters { gap: 3px }
 }
-.editor .timeline-event.audio .audio-wave {
-  --wave-fill: #7ee2ca;
-  --wave-edge: #a2f3de;
-  --wave-center: #113c3a;
+.editor .timeline-event.audio:not([data-event-color]) .audio-wave {
+  --wave-fill: #0ee042;
+  --wave-edge: #58f57e;
+  --wave-center: #022107;
 }
 .editor .track-header[data-tight=true] { padding-block: 1px; overflow: hidden }
 .editor .track-header[data-tight=true] .track-level { margin-top: 0; height: 14px }

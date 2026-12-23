@@ -16,6 +16,7 @@ import {AnimationsPanel} from './animations-panel';
 import {applyMotionPreset,MOTION_DRAG,MOTION_PRESETS} from '@/lib/editor/motion-presets';
 import {stretchEvent} from '@/lib/editor/time-stretch';
 import {DEFAULT_TRACK_BUTTONS,TRACK_BUTTONS,makeChild,makePrimary,trackPose} from '@/lib/editor/track-controls';
+import {TRACK_COLORS,resolveEventColor,resolveTrackColor} from '@/lib/editor/track-colors';
 import {COMPOSITE_LABEL} from '@/lib/editor/compositor';
 import { RENDER_PRESETS } from '@/lib/editor/render-presets';
 import {PresetPreview} from './preset-preview';
@@ -28,7 +29,9 @@ import { waveformSource } from '@/lib/editor/waveform-source';
 import { LatestPreview } from '@/lib/editor/latest-preview';
 import { useCallback,useEffect,useLayoutEffect,useRef,useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Camera,FilePlus,FolderOpen,Save,Undo2,Redo2,Scissors,Copy,Clipboard,Trash2,Magnet,Repeat2,Play,Pause,Square,SkipBack,SkipForward,StepBack,StepForward,Film,Music,Type,Plus,Settings,Download,Link,ZoomIn,ZoomOut,HelpCircle,SlidersHorizontal,Folder,ImageIcon,Captions,FileQuestion,Import,Search,Palette,Flag,Mic,ScreenShare,Grid3x3 } from 'lucide-react';
-import { Tabs,TabsList,TabsTrigger,TabsContent } from '@/components/ui/tabs';
+import { TabsContent } from '@/components/ui/tabs';
+import {DockWorkspace,type WorkspaceActions} from './dock-workspace';
+import {WorkspacePresets} from './workspace-presets';
 import { WindowHeading, ShortcutGuide } from './window-content';
 import { Dialog,DialogContent,DialogTitle,DialogDescription } from '@/components/ui/dialog';
 import { DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem,DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
@@ -37,7 +40,7 @@ import { WorkspaceMenu,WorkspaceMenuItem } from './workspace-menu';
 import { EventProperties } from './event-properties';
 import { Progress } from '@/components/ui/progress';
 import { Tool,Choice,Range,Field,Check } from './controls';
-import { Project,Event,Media,Track,Transform,CropMask,History,newProject,newTrack,newEvent,clone,ticks,seconds,frameTicks,quantize as snapToFrames,uid,endTime,pose,split,trim,removeEvents,linkedIds,autoCrossfade,crossfadePairs,parseProject,selectionRange,Ripple,slip,slide,rippleTrimToCursor,rippleMove,threePointEdit,generator as mediaGenerator,GeneratorKind,VideoEffectKind,TransitionKind,AudioBus,AudioPoint,MaskPath,newBus,normalizeRange,playbackSpan,RESAMPLE_LABEL,ResampleMode,syncEvents,toggleReverse,lockedIds } from '@/lib/editor/project';
+import { Project,Event,Media,Track,TrackColor,Transform,CropMask,History,newProject,newTrack,newEvent,clone,ticks,seconds,frameTicks,quantize as snapToFrames,uid,endTime,pose,split,trim,removeEvents,linkedIds,autoCrossfade,crossfadePairs,parseProject,selectionRange,Ripple,slip,slide,rippleTrimToCursor,rippleMove,threePointEdit,generator as mediaGenerator,GeneratorKind,VideoEffectKind,TransitionKind,AudioBus,AudioPoint,MaskPath,newBus,normalizeRange,playbackSpan,RESAMPLE_LABEL,ResampleMode,syncEvents,toggleReverse,lockedIds } from '@/lib/editor/project';
 import { MediaLibrary } from '@/lib/editor/media';
 import { compose } from '@/lib/editor/compositor';
 import { PlaybackAudio, PREVIEW_SPEEDS } from '@/lib/editor/audio';
@@ -102,7 +105,8 @@ import { transcribe,buildSrt,parseSrt,renderSpeechAudio,keywords,searchableWord,
 import { STUDIO_CAPTIONS } from '@/lib/editor/text-presets';
 import { addSubtitles, SUBTITLE_PRESETS, type SubtitlePresetId } from '@/lib/editor/subtitles';
 import { searchVideos,pickFile,downloadFile,pexelsFileName,attribution } from '@/lib/editor/pexels';
-import { saveProject } from '@/lib/editor/project-library';
+import { PROJECT_CLEANUP_KEY, saveProject } from '@/lib/editor/project-library';
+import { ProjectCleanup } from './project-cleanup';
 import { ProjectHub } from './project-hub';
 import { saveLocal,recover,downloadProject,download,storeFile,readFile,storageHeadroom,marcarPendiente,hayCambiosSinGuardar,estadoDeGuardado,olvidarProyecto,clearTemporaryMedia } from '@/lib/editor/storage';
 import { applyProjectTemplate,describeFormat,detectTemplate,templateById,templateItems } from '@/lib/editor/templates';
@@ -165,6 +169,7 @@ export default function Editor(){
  const [closePrompt,setClosePrompt]=useState(false),[closing,setClosing]=useState(false);
  const closingRef=useRef(false);
  const discardRecoveryRef=useRef(false);
+ const cleanedProject=useRef<Project|null>(null);
  const [recorderRestore,setRecorderRestore]=useState(0),[screenRestore,setScreenRestore]=useState(0);const screenRecordingAt=useRef(0);
  const [recordingOpen,setRecordingOpen]=useState(false);const recordingOpenRef=useRef(false);const recordingAt=useRef(0);
  // Grabadora de pantalla: comparte una ventana o la pantalla completa y deja el vídeo en el proyecto o en un archivo.
@@ -178,7 +183,7 @@ export default function Editor(){
  const [status,setStatus]=useState('Listo'),[busy,setBusy]=useState(false),[tab,setTab]=useState('media'),[filter,setFilter]=useState('all'),[search,setSearch]=useState(''),[zoom,setZoom]=useState(65),[snap,setSnap]=useState(true),[loop,setLoop]=useState(false),[ripple,setRipple]=useState<Ripple>('off');
  const [desktopCaptureFrame,setDesktopCaptureFrame]=useState<File|null>(null);
  const capturePending=useRef(false);
- const [upperHeight,setUpperHeight]=useState(45),[leftWidth,setLeftWidth]=useState(48),[quality,setQuality]=useState('half'),[gotoText,setGotoText]=useState(''),[dialog,setDialog]=useState(''),[trackId,setTrackId]=useState<string|null>(null),[cap,setCap]=useState({mp4:false,webm:false,wav:false,mp3:false}),[exportSettings,setExportSettings]=useState<ExportSettings>({width:1280,height:720,fps:{num:30,den:1},format:'mp4',quality:'medium',scope:'full',start:0,end:0,includeVideo:true,includeAudio:true,bitrateMbps:null}),[preset,setPreset]=useState('mp4-720'),[progress,setProgress]=useState<ExportProgress|null>(null),[rendering,setRendering]=useState(false),[batch,setBatch]=useState<BatchJob[]>([]);
+ const [quality,setQuality]=useState('half'),[gotoText,setGotoText]=useState(''),[dialog,setDialog]=useState(''),[trackId,setTrackId]=useState<string|null>(null),[cap,setCap]=useState({mp4:false,webm:false,wav:false,mp3:false}),[exportSettings,setExportSettings]=useState<ExportSettings>({width:1280,height:720,fps:{num:30,den:1},format:'mp4',quality:'medium',scope:'full',start:0,end:0,includeVideo:true,includeAudio:true,bitrateMbps:null}),[preset,setPreset]=useState('mp4-720'),[progress,setProgress]=useState<ExportProgress|null>(null),[rendering,setRendering]=useState(false),[batch,setBatch]=useState<BatchJob[]>([]);
  const [cacheMedia,setCacheMedia]=useState(true),[relinkId,setRelinkId]=useState<string|null>(null),[storageInfo,setStorageInfo]=useState('');
  const [importReport,setImportReport]=useState<ImportReport|null>(null);
  const [zoomWidthFloor,setZoomWidthFloor]=useState(0),[timelineViewport,setTimelineViewport]=useState(900),[fitTimeline,setFitTimeline]=useState(false);
@@ -213,10 +218,16 @@ export default function Editor(){
  const opacityStart=useRef<{project:Project;id:string;ids:string[]}|null>(null);
   // Ancla de la selección para Mayús+clic: el evento del último clic sin Mayús, desde el que se extiende el rango.
   const selectionAnchor=useRef<string|null>(null);
+  // Ctrl cambia el ancla del rango, pero U sigue el primer clip de la selección.
+  const selectionOrigin=useRef<string|null>(null);
+  useEffect(()=>{
+   if(selectionOrigin.current&&!selected.includes(selectionOrigin.current))selectionOrigin.current=null;
+  },[selected]);
  const [envelopeMode,setEnvelopeMode]=useState<EnvelopeMode>('off'),envelopeStart=useRef<Project|null>(null),maskStart=useRef<Project|null>(null);
  // Ancho del panel de medidores del maestro: se ajusta arrastrando el divisor que lo separa de la vista previa
  // para poder leer sus notas. Empieza en 132 px y se queda donde lo dejes.
- const [metersWidth,setMetersWidth]=useState(132);
+ const workspace=useRef<WorkspaceActions>(null);
+ function resetWorkspace(){workspace.current?.reset();setStatus('Interfaz restablecida');}
  // Carril sobre el que se está arrastrando algo, para resaltarlo mientras se suelta.
  const [dropLane,setDropLane]=useState<string|null>(null);
  // Zoom de la vista previa: 1 es «ajustado al panel». Se cambia con la rueda del ratón sobre el monitor y con
@@ -388,7 +399,7 @@ export default function Editor(){
   return()=>{window.removeEventListener('beforeinstallprompt',disponible);window.removeEventListener('appinstalled',hecha);};
  },[]);
  function report(e:unknown){setStatus(e instanceof Error?e.message:String(e));}
- function pause(){if(playingRef.current){cursorRef.current=playbackPosition.current;paintCursor(cursorRef.current);}playingRef.current=false;setPlaying(false);audio.current.stop();meterStore.current.set(SILENT_READING);setCursor(cursorRef.current);}
+ function pause(){playbackRequest.current++;if(playingRef.current){cursorRef.current=playbackPosition.current;paintCursor(cursorRef.current);}playingRef.current=false;setPlaying(false);audio.current.stop();meterStore.current.set(SILENT_READING);setCursor(cursorRef.current);}
  function seek(value:number,keepPlaying=false){
   const v=Math.max(0,value);
   if(keepPlaying&&playingRef.current){
@@ -420,7 +431,76 @@ export default function Editor(){
  function edit(fn:(draft:Project)=>void){const current=pRef.current;if(!current||rendering)return;history.current.push(current);const next=clone(current);fn(next);for(const [i,t] of next.tracks.entries())if(t.parentId&&!next.tracks.slice(0,i).some(parent=>parent.id===t.parentId))t.parentId=undefined;replace(next);}
  function undo(){if(!pRef.current)return;pause();replace(history.current.undo(pRef.current));setSelected([]);}
  function redo(){if(!pRef.current)return;pause();replace(history.current.redo(pRef.current));setSelected([]);}
- async function restoreMedia(next:Project){setBusy(true);setRestoringMedia(true);syncMediaUsage(next);const used=usedMediaIds(next);let missing=0,sinAudio=0;try{for(const m of next.media){if(m.kind==='subtitle')continue;const runtime=library.current.items.get(m.id);if(runtime){if(m.hasAudio&&used.has(m.id)&&!runtime.pcm&&!await library.current.ensurePcm(m.id))sinAudio++;continue;}try{const file=await readFile(m.id);if(!file){missing++;continue;}let restored=true;try{await library.current.import(file,m.id,m.preserveAudioRate,{withAudio:m.hasAudio&&used.has(m.id)});}catch(error){console.error(`Fallo al restaurar «${m.name}» (${m.kind}, ${file.type||'sin tipo'}, ${file.size} bytes):`,error);try{await library.current.import(file,m.id,m.preserveAudioRate,{withAudio:false});sinAudio++;}catch(second){restored=false;console.error(`Tampoco sin audio «${m.name}»:`,second);}}if(!restored){missing++;continue;}if(m.hasAudio&&used.has(m.id)&&!library.current.items.get(m.id)?.pcm)sinAudio++;}catch(error){missing++;}}}catch(error){report(error);}finally{setBusy(false);setRestoringMedia(false);}const notes=[];if(missing)notes.push(`${missing} medio(s) faltante(s). Prueba «Reintentar copias guardadas» o selecciónalos y pulsa Revincular.`);if(sinAudio)notes.push(`${sinAudio} medio(s) sin audio por falta de memoria: sonará en silencio hasta que elimines medios que no uses.`);setStatus(notes.length?notes.join(' '):next.media.length?'Proyecto restaurado. Medios disponibles localmente.':'Listo. Importa medios para comenzar.');setProject({...pRef.current!});}
+ const [,refreshMedia]=useState(0);
+ const playbackRequest=useRef(0);
+ function disposeLibrary(){
+  audio.current.preview.clear();
+  const old=library.current;
+  library.current=new MediaLibrary();
+  old.dispose();
+ }
+ function audioIds(project:Project){
+  const audio=new Set(project.media.filter(m=>m.hasAudio).map(m=>m.id));
+  return [...new Set(project.events.filter(e=>e.kind==='audio'&&e.mediaId&&audio.has(e.mediaId))
+   .sort((a,b)=>a.start-b.start).map(e=>e.mediaId!))];
+ }
+ async function restoreMedia(next:Project){
+  setBusy(true);setRestoringMedia(true);syncMediaUsage(next);
+  const lib=library.current,current=()=>library.current===lib;
+  const used=usedMediaIds(next),audible=audioIds(next);
+  const first=new Set(next.events.filter(e=>e.start<=cursorRef.current&&e.start+e.duration>cursorRef.current).map(e=>e.mediaId));
+  const priority=(m:Media)=>first.has(m.id)?0:used.has(m.id)?1:2;
+  const files=next.media.filter(m=>m.kind!=='subtitle'&&!lib.items.has(m.id)).sort((a,b)=>priority(a)-priority(b));
+  let index=0,missing=0,completed=0,lastUpdate=performance.now();
+  async function worker(){
+   while(current()&&index<files.length){
+    const m=files[index++];
+    try{
+     const file=await readFile(m.id);
+     if(!current())return;
+     if(!file){missing++;continue;}
+     try{await lib.restore(file,m,current);}
+     catch{
+      if(!current())return;
+      // Conservar la importación compatible para formatos que necesitan conversión nativa.
+      await lib.import(file,m.id,m.preserveAudioRate,{withAudio:false});
+     }
+    }catch{missing++;}
+    finally{
+     completed++;
+     if(current()&&performance.now()-lastUpdate>120){
+      lastUpdate=performance.now();
+      setStatus('Abriendo medios · '+completed+' de '+files.length);
+      refreshMedia(n=>n+1);
+      if(!playingRef.current)paintPreview(cursorRef.current);
+     }
+    }
+   }
+  }
+  if(files.length)setStatus('Abriendo medios · 0 de '+files.length);
+  await Promise.all(Array.from({length:Math.min(3,files.length)},worker));
+  if(!current())return;
+  setBusy(false);setRestoringMedia(false);refreshMedia(n=>n+1);
+  const note=missing?missing+' medio(s) faltante(s). Prueba «Reintentar copias guardadas» o pulsa Revincular.':'';
+  setStatus(note||(next.media.length?'Proyecto abierto.':'Listo. Importa medios para comenzar.'));
+  if(audible.length){
+   const position=seconds(cursorRef.current);
+   audio.current.preview.onError=setStatus;
+   audio.current.preview.prepare(next,lib,position,position+.5);
+  }
+  // Los picos guardados ya se pueden editar. Compartir la cola con reproducción y renderizado.
+  void (async()=>{
+   for(const id of audible){
+    if(!current())return;
+    const runtime=lib.items.get(id);
+    if(!runtime||runtime.pcm)continue;
+    const ok=await lib.ensurePcm(id);
+    if(!current())return;
+    if(ok)refreshMedia(n=>n+1);
+    else if(runtime===lib.items.get(id))setStatus(note+' No se pudo preparar el audio de «'+runtime.file.name+'».');
+   }
+  })();
+ }
  // La biblioteca solo guarda decodificado el audio de los medios que la línea de tiempo usa. Así un proyecto con
  // muchos medios importados (o con medios borrados que solo se conservan para deshacer) no agota la memoria: lo que
  // no suena se suelta y se vuelve a decodificar cuando hace falta.
@@ -429,7 +509,7 @@ export default function Editor(){
  async function restoreMissingMedia(){
   const current=pRef.current;
   if(!current)return 0;
-  const used=usedMediaIds(current);
+  const lib=library.current;
   let recovered=0;
   for(const m of current.media){
    if(m.kind==='subtitle')continue;
@@ -437,8 +517,10 @@ export default function Editor(){
    let file:File|undefined;
    try{file=await readFile(m.id);}catch{file=undefined;}
    if(!file)continue;
-   try{await library.current.import(file,m.id,m.preserveAudioRate,{withAudio:m.hasAudio&&used.has(m.id)});}
-   catch{try{await library.current.import(file,m.id,m.preserveAudioRate,{withAudio:false});}catch{continue;}}
+   if(lib!==library.current)return 0;
+   try{await lib.restore(file,m,()=>lib===library.current);}
+   catch{try{await lib.import(file,m.id,m.preserveAudioRate,{withAudio:false});}catch{continue;}}
+   if(lib!==library.current)return 0;
    recovered++;
   }
   if(recovered){
@@ -476,9 +558,6 @@ useEffect(()=>{
     projectId.current=id;librarySaveRef.current=!!copia&&localStorage.getItem(windowSessionKey('sinaloa-library-save-id'))===id;try{localStorage.setItem(PROJECT_ID_KEY,id);}catch{}
     marcarPendiente(pendiente);
     setSinGuardar(pendiente);
-    const layout=JSON.parse(localStorage.getItem('corte15-layout')||'{}');
-    if(layout.upper)setUpperHeight(layout.upper);
-    if(layout.left)setLeftWidth(layout.left);
    }catch(e){report(e);next=newProject();}
    const recoveredFile=(window as unknown as {sinaloaRecoveredFile?:{projectId:string;handle:ProjectFileHandle}}).sinaloaRecoveredFile;
    if(recuperado&&recoveredFile&&!(window as unknown as {sinaloaLaunchProject?:unknown}).sinaloaLaunchProject)projectFile.current=recoveredFile.handle;
@@ -504,16 +583,25 @@ useEffect(()=>{
    // Los avisos de arranque se ponen al terminar de restaurar los medios, para que no los pise ese mensaje.
    void restoreMedia(next).then(()=>{
     if(recuperado&&next.media.length===0)setStatus(pendiente?'Se recuperó el proyecto con cambios sin guardar.':'Proyecto abierto restaurado.');
-   });void capabilities().then(setCap).catch(()=>{});void storageHeadroom().then(h=>setStorageInfo(h.supported?`${Math.round(h.usage/1048576)} MB usados · ${Math.round(h.free/1048576)} MB libres de una cuota de ${Math.round(h.quota/1048576)} MB${h.quota&&h.free<h.quota*.1?' — queda poco espacio local: descarga el proyecto y conserva tus originales.':''}`:'Este navegador no informa del espacio de almacenamiento disponible.'));return()=>{audio.current.dispose();library.current.dispose();abort.current?.abort();};},[]);
- useEffect(()=>{if(!p||!ready.current)return;const timer=setTimeout(()=>{if(discardRecoveryRef.current)return;try{saveLocal(p);}catch{setStatus('No se pudo guardar automáticamente: almacenamiento lleno o bloqueado. Descarga el proyecto.');}},450);return()=>clearTimeout(timer);},[p]);
+   });void capabilities().then(setCap).catch(()=>{});void storageHeadroom().then(h=>setStorageInfo(h.supported?`${Math.round(h.usage/1048576)} MB usados · ${Math.round(h.free/1048576)} MB libres de una cuota de ${Math.round(h.quota/1048576)} MB${h.quota&&h.free<h.quota*.1?' — queda poco espacio local: descarga el proyecto y conserva tus originales.':''}`:'Este navegador no informa del espacio de almacenamiento disponible.'));return()=>{audio.current.dispose();disposeLibrary();abort.current?.abort();};},[]);
+ function afterProjectCleanup(){
+  cleanedProject.current=pRef.current;
+  if(librarySaveRef.current&&!projectFile.current){marcarPendiente(true);setSinGuardar(true);}
+  setStatus('Se eliminaron las copias internas. Los archivos originales se conservaron.');
+ }
+ useEffect(()=>{
+  const onStorage=(event:StorageEvent)=>{if(event.key===PROJECT_CLEANUP_KEY&&event.newValue)afterProjectCleanup();};
+  window.addEventListener('storage',onStorage);
+  return()=>window.removeEventListener('storage',onStorage);
+ },[]);
+ useEffect(()=>{if(!p||!ready.current||cleanedProject.current===p)return;cleanedProject.current=null;const timer=setTimeout(()=>{if(discardRecoveryRef.current||cleanedProject.current===p||pRef.current!==p)return;try{saveLocal(p);}catch{setStatus('No se pudo guardar automáticamente: almacenamiento lleno o bloqueado. Descarga el proyecto.');}},450);return()=>clearTimeout(timer);},[p]);
  useEffect(()=>{if(p)syncMediaUsage(p);},[p]);
  // La biblioteca solo cambia al pulsar Guardar; saveLocal conserva la recuperación temporal.
- useEffect(()=>{if(ready.current)try{localStorage.setItem('corte15-layout',JSON.stringify({upper:upperHeight,left:leftWidth}));}catch{}},[upperHeight,leftWidth]);
  // Aviso al cerrar: si el proyecto tiene cambios sin guardar, el navegador pregunta antes de cerrar la pestaña o la
  // ventana de la aplicación. Si ya se guardó, se cierra sin preguntar. El texto del diálogo lo pone el navegador
  // (no se puede personalizar desde la página); el estado lo dice aquí para que quien pregunte sepa qué está pasando.
  useEffect(()=>{
-  const persistir=()=>{if(discardRecoveryRef.current||!ready.current||!pRef.current)return;try{saveLocal(pRef.current);}catch{/* Keep the last valid recovery copy. */}};
+  const persistir=()=>{if(discardRecoveryRef.current||!ready.current||!pRef.current||cleanedProject.current===pRef.current)return;try{saveLocal(pRef.current);}catch{/* Keep the last valid recovery copy. */}};
   const alCerrar=(evento:BeforeUnloadEvent)=>{
    persistir();
    if(!hayCambiosSinGuardar())return;
@@ -532,7 +620,7 @@ useEffect(()=>{
    if(closingRef.current)return;
    if(recordingOpenRef.current){window.alert('Termina o descarta la grabación de voz antes de cerrar Sinaloa Pro.');return;}
    if(screenOpenRef.current){window.alert('Termina o descarta la grabación de pantalla antes de cerrar Sinaloa Pro.');return;}
-   if(pRef.current){try{saveLocal(pRef.current);}catch{}}
+   if(pRef.current&&cleanedProject.current!==pRef.current){try{saveLocal(pRef.current);}catch{}}
    if(hayCambiosSinGuardar())setClosePrompt(true);
    else void finishClose(false);
   }).then(off=>{if(disposed)off();else unlisten=off;}).catch(report);
@@ -553,11 +641,13 @@ useEffect(()=>{
    discardRecoveryRef.current=true;
    olvidarProyecto();
    pause();previewQueue.current?.cancel();abort.current?.abort();voiceAbort.current?.abort();aiAbort.current?.abort();
-   audio.current.dispose();library.current.dispose();history.current=new History();
+   audio.current.dispose();disposeLibrary();history.current=new History();
    for(const input of [fileInput.current,projectInput.current,relinkInput.current])if(input)input.value='';
+   await workspace.current?.beforeClose();
    await trackingNative()?.core.invoke('close_editor');
    try{await clearTemporaryMedia();}catch(error){console.warn('No se pudo limpiar la recuperación temporal; se conserva por seguridad.',error);}
   }catch(error){
+   workspace.current?.cancelClose();
    if(discardRecoveryRef.current){discardRecoveryRef.current=false;marcarPendiente(wasPending);if(pRef.current)try{saveLocal(pRef.current);}catch{}}
    if(pRef.current)await restoreMedia(pRef.current);
    report(error);
@@ -613,6 +703,15 @@ useEffect(()=>{
    void paintPreview(now);meterStore.current.set(audio.current.reading());
    
    id=requestAnimationFrame(frame);};id=requestAnimationFrame(frame);return()=>cancelAnimationFrame(id);},[playing,loop,paintCursor,paintPreview]);
+ // Al dejar la aguja quieta, adelantar solo el fragmento que se escucharía al pulsar Play.
+ useEffect(()=>{
+  if(playing||busy||rendering||!pRef.current)return;
+  const timer=window.setTimeout(()=>{
+   const project=pRef.current,at=seconds(cursorRef.current);
+   if(project&&!playingRef.current)audio.current.preview.prepare(project,library.current,at,at+.5);
+  },120);
+  return ()=>window.clearTimeout(timer);
+ },[cursor,busy,playing,rendering]);
  async function beginPlayback(at=cursorRef.current){
   if(!pRef.current||rendering)return;
   if(busy){if(restoringMedia)setStatus('Esperando a que terminen de cargar los medios del proyecto…');return;}
@@ -621,12 +720,29 @@ useEffect(()=>{
   const faltan=()=>current.media.some(m=>m.kind!=='subtitle'&&current.events.some(e=>e.mediaId===m.id)&&!library.current.items.has(m.id));
   // Si algo quedó sin restaurar pero la copia sigue guardada, se recupera aquí en vez de mandar al usuario a revincular.
   if(faltan()){
+   const token=playbackRequest.current;
    setStatus('Recuperando los medios guardados…');
    const recovered=await restoreMissingMedia();
+   if(token!==playbackRequest.current)return;
    current=pRef.current??current;
    if(!recovered||faltan()){setStatus('Revincula los medios faltantes antes de reproducir.');return;}
   }
-  pause();const sinAudio=await library.current.ensureAudio([...usedMediaIds(current)].filter(id=>current.media.some(media=>media.id===id&&media.hasAudio)));if(sinAudio.length)setStatus(`No hay memoria para el audio de ${sinAudio.map(id=>current.media.find(media=>media.id===id)?.name??id).join(', ')}: sonará en silencio. Elimina del proyecto los medios que no uses.`);const span=playbackSpan(current,loop);const end=span?span.end:endTime(current);if(at>=end)at=span?span.start:0;startPosition.current=at;playbackPosition.current=at;try{await audio.current.start(seconds(at));playingRef.current=true;setPlaying(true);audio.current.schedule(current,library.current,seconds(end));}catch(e){report(e);}}
+  pause();
+  const request=playbackRequest.current,lib=library.current;
+  const span=playbackSpan(current,loop);
+  const end=span?span.end:endTime(current);
+  if(at>=end)at=span?span.start:0;
+  startPosition.current=at;playbackPosition.current=at;
+  const player=audio.current;
+  try{
+   player.preview.onError=setStatus;
+   player.preview.prepare(current,lib,seconds(at),Math.min(seconds(end),seconds(at)+.25*player.rate));
+   await player.start(seconds(at));
+   if(request!==playbackRequest.current||lib!==library.current)return;
+   playingRef.current=true;setPlaying(true);
+   player.schedule(current,lib,seconds(end));
+  }catch(e){pause();report(e);}
+ }
  function transport(){if(playingRef.current){pause();seek(startPosition.current);}else void beginPlayback();}
  // «Reproducir desde el inicio» del manual: empieza en el principio del proyecto y, al detener, el cursor vuelve a
  // donde estaba. Se guarda esa posición antes de mover la aguja porque `beginPlayback` fija la suya.
@@ -714,7 +830,7 @@ useEffect(()=>{
  }
  // Rectángulo de selección: se mide sobre los carriles ya pintados, así que el rectángulo de cada evento y el del
  // gesto están en las mismas coordenadas.
- function marquesina(ev:ReactPointerEvent){
+ function marquesina(ev:ReactPointerEvent){const pointerView=timeline.current?.ownerDocument.defaultView??window;
   const actual=pRef.current;
   if(!actual||tool!=='selection'||ev.button!==0)return;
   const contenido=ev.currentTarget as HTMLElement,rect=contenido.getBoundingClientRect();
@@ -727,11 +843,11 @@ useEffect(()=>{
   const desde={x:ev.clientX-rect.left,y:ev.clientY-rect.top};
   let movido=false;
   const move=(event:PointerEvent)=>{movido=true;const caja=normalizeBox(desde,{x:event.clientX-rect.left,y:event.clientY-rect.top});setMarquee({left:caja.left,top:caja.top,width:caja.right-caja.left,height:caja.bottom-caja.top});const ids=idsInBox(items,caja);setSelected(ids);setStatus(ids.length+' evento(s) dentro del rectángulo de selección.');};
-  const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);setMarquee(null);if(!movido)setSelected([]);};
-  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});window.addEventListener('pointercancel',up,{once:true});
+  const up=()=>{pointerView.removeEventListener('pointermove',move);pointerView.removeEventListener('pointerup',up);pointerView.removeEventListener('pointercancel',up);setMarquee(null);if(!movido)setSelected([]);};
+  pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up,{once:true});pointerView.addEventListener('pointercancel',up,{once:true});
  }
  // Herramienta de zoom: un clic acerca (Alt+clic aleja) y arrastrar encuadra el tramo que se atraviesa.
- function zoomPointer(ev:ReactPointerEvent){
+ function zoomPointer(ev:ReactPointerEvent){const pointerView=timeline.current?.ownerDocument.defaultView??window;
   const actual=pRef.current;
   if(!actual||tool!=='zoom'||ev.button!==0)return;
   const contenido=ev.currentTarget as HTMLElement,rect=contenido.getBoundingClientRect(),ancho=contenido.clientWidth;
@@ -739,7 +855,7 @@ useEffect(()=>{
   let movido=false;
   const move=(event:PointerEvent)=>{if(Math.abs(event.clientX-rect.left-x)>6)movido=true;};
   const up=(event:PointerEvent)=>{
-   window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);
+   pointerView.removeEventListener('pointermove',move);pointerView.removeEventListener('pointerup',up);pointerView.removeEventListener('pointercancel',up);
    const x2=Math.max(0,Math.min(ancho,event.clientX-rect.left));
    if(movido&&Math.abs(x2-x)>6){
     const a=quantize(ticks(Math.min(x,x2)/zoomRef.current),actual.fps),b=quantize(ticks(Math.max(x,x2)/zoomRef.current),actual.fps);
@@ -751,7 +867,7 @@ useEffect(()=>{
    seek(at);zoomTo(zoomRef.current*(ev.altKey?0.5:2));
    setStatus(ev.altKey?'Zoom alejado en el punto del clic.':'Zoom acercado en el punto del clic.');
   };
-  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});window.addEventListener('pointercancel',up,{once:true});
+  pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up,{once:true});pointerView.addEventListener('pointercancel',up,{once:true});
  }
  // El interruptor de cuantización vive en el estado de la barra, pero lo consultan los gestos: se copia al módulo.
  useEffect(()=>{cuantizarFotogramas=quantizeFrames;},[quantizeFrames]);
@@ -870,8 +986,8 @@ useEffect(()=>{
  }
  function dragging(e:ReactDragEvent){const types=e.dataTransfer.types;if(types.includes(VOICE_DRAG))return 'voice';if(types.includes(MOTION_DRAG))return 'motion';if(types.includes(EFFECT_DRAG))return 'effect';if(types.includes(GENERATOR_DRAG))return 'generator';if(types.includes(MEDIA_DRAG))return 'media';if(types.includes(TRANSITION_DRAG))return 'transition';if(types.includes('Files'))return 'files';return null;}
  // Instante de la línea de tiempo bajo el puntero, medido desde el contenido (el origen de los tiempos).
- function timeAtPointer(e:ReactDragEvent){const content=document.querySelector('.timeline-content') as HTMLElement|null;const rect=(content??(e.currentTarget as HTMLElement)).getBoundingClientRect();return quantize(ticks(Math.max(0,(e.clientX-rect.left)/zoom)),p?.fps??{num:30,den:1});}
- function clearEffectDrop(){document.querySelectorAll('.effect-drop-target').forEach(el=>el.classList.remove('effect-drop-target'));}
+ function timeAtPointer(e:ReactDragEvent){const content=(timeline.current?.ownerDocument??document).querySelector('.timeline-content') as HTMLElement|null;const rect=(content??(e.currentTarget as HTMLElement)).getBoundingClientRect();return quantize(ticks(Math.max(0,(e.clientX-rect.left)/zoom)),p?.fps??{num:30,den:1});}
+ function clearEffectDrop(){(timeline.current?.ownerDocument??document).querySelectorAll('.effect-drop-target').forEach(el=>el.classList.remove('effect-drop-target'));}
  function effectDropTarget(e:ReactDragEvent){
   const element=(e.target as Element).closest?.('[data-event-id]');
   const current=pRef.current;
@@ -906,7 +1022,7 @@ useEffect(()=>{
    if(!target){setStatus('Suelta el efecto sobre un clip visual desbloqueado, no sobre audio ni espacios vacíos.');return;}
    if(kind==='tracking'&&((target.event.kind!=='video'&&!target.event.adjustmentLayer)||!trackingNative())){setStatus('Seguimiento requiere un vídeo o una capa de efectos en Sinaloa Pro de escritorio.');return;}
    edit(d=>{const clip=d.events.find(item=>item.id===target.event.id);if(clip)clip.effects=[...(clip.effects??[]),defaultEffect(kind,uid())];});
-   setSelected([target.event.id]);if(kind==='tracking'||kind==='chromaKey'){pause();setDialog('effects');}setStatus(`${EFFECT_LABEL[kind]} añadido a «${target.event.name}». Puedes ajustarlo en Propiedades y efectos o deshacerlo.`);return;
+   setSelected([target.event.id]);if(kind==='tracking'||kind==='chromaKey'||kind==='colorCorrection'){pause();setDialog('effects');}setStatus(`${EFFECT_LABEL[kind]} añadido a «${target.event.name}». Puedes ajustarlo en Propiedades y efectos o deshacerlo.`);return;
   }
   const lane=laneId??(e.target as HTMLElement|null)?.closest?.('[data-track]')?.getAttribute('data-track')??(e.target as HTMLElement|null)?.closest?.('.track-header')?.getAttribute('data-track')??null;
   const at=timeAtPointer(e);
@@ -977,7 +1093,7 @@ useEffect(()=>{
  }
  function addGenerator(kind:GeneratorKind){const label=GENERATOR_ITEMS.find(([value])=>value===kind)?.[1]??'Generador';edit(d=>{let track=d.tracks.find(t=>t.kind==='video');if(!track){track=newTrack('video');d.tracks.unshift(track);}const e=newEvent(track.id,'color',quantize(cursorRef.current,d.fps));e.name=label;e.color=kind==='bars'?'#101010':'#28688d';e.generator=mediaGenerator(kind,e.color);d.events.push(e);setSelected([e.id]);});pause();setDialog('generator');}
  // Los efectos se añaden al evento seleccionado desde la pestaña «Efectos de video», como en VEGAS.
- function applyEffectToSelected(kind:VideoEffectKind){if(kind==='tracking'&&(!trackingNative()||!pRef.current?.events.some(e=>e.id===selected[0]&&(e.kind==='video'||e.adjustmentLayer)))){setStatus('Seguimiento requiere un vídeo o una capa de efectos en Sinaloa Pro de escritorio.');return;}const id=selected[0];const current=pRef.current;const target=current?.events.find(e=>e.id===id);if(!target||target.kind==='audio'||rendering||lockedIds(current!).has(id)){setStatus('Selecciona un clip visual desbloqueado o arrastra el efecto sobre él.');return;}edit(d=>{const e=d.events.find(e=>e.id===id);if(!e)return;e.effects=[...(e.effects??[]),defaultEffect(kind,uid())];});if(kind==='chromaKey')pause();setDialog('effects');}
+ function applyEffectToSelected(kind:VideoEffectKind){if(kind==='tracking'&&(!trackingNative()||!pRef.current?.events.some(e=>e.id===selected[0]&&(e.kind==='video'||e.adjustmentLayer)))){setStatus('Seguimiento requiere un vídeo o una capa de efectos en Sinaloa Pro de escritorio.');return;}const id=selected[0];const current=pRef.current;const target=current?.events.find(e=>e.id===id);if(!target||target.kind==='audio'||rendering||lockedIds(current!).has(id)){setStatus('Selecciona un clip visual desbloqueado o arrastra el efecto sobre él.');return;}edit(d=>{const e=d.events.find(e=>e.id===id);if(!e)return;e.effects=[...(e.effects??[]),defaultEffect(kind,uid())];});if(kind==='chromaKey'||kind==='colorCorrection')pause();setDialog('effects');}
  // La transición de un evento es su entrada y dura lo que su fundido de entrada; si no tiene, se le pone uno.
  // Aplica una transición a un clip. Sin `target` es la acción del catálogo (entrada del clip seleccionado);
  // con `target` viene de soltarla en el borde de un clip: `in` es su entrada y `out` su salida.
@@ -1061,14 +1177,22 @@ useEffect(()=>{
  function copy(cut=false){copyIds(selected,cut);}
  function paste(duplicate=false){if(!p)return;if(duplicate)copy();if(!clipboard.current.length)return;const first=Math.min(...clipboard.current.map(e=>e.start));const at=duplicate?Math.max(...clipboard.current.map(e=>e.start+e.duration)):quantize(cursor,p.fps);const groups=new Map<string,string>();const events=clone(clipboard.current).map(e=>{if(e.group&&!groups.has(e.group))groups.set(e.group,uid());return {...e,id:uid(),start:e.start-first+at,group:e.group?groups.get(e.group):undefined};});edit(d=>{for(const e of events)if(!d.tracks.some(t=>t.id===e.trackId)){const track=newTrack(e.kind==='audio'?'audio':'video');(track.kind==='audio'?d.tracks.push(track):d.tracks.unshift(track));e.trackId=track.id;}d.events.push(...events);if(crossfades)autoCrossfade(d,events.map(e=>e.id));if(!duplicate&&ripple!=='off')rippleMove(d,events.map(e=>e.id),Math.max(...events.map(e=>e.start+e.duration))-Math.min(...events.map(e=>e.start)),ripple,at);});setSelected(events.map(e=>e.id));}
  function group(ungroup=false){
-  const current=pRef.current;if(!current||!selected.length)return;
-  // Linked selection is expanded in project order, which need not match the clicked clip.
-  const anchor=selectionAnchor.current;
-  const primary=(anchor&&selected.includes(anchor)?anchor:selected[0]);
-  edit(d=>{const id=uid();const ids=linkedIds(d,selected);for(const e of d.events)if(ids.includes(e.id))e.group=ungroup?undefined:id;});
-  if(ungroup){setSelected(current.events.some(e=>e.id===primary)?[primary]:[]);selectionAnchor.current=primary;}
+  const current=pRef.current;
+  if(!current||rendering||!selected.length)return;
+  edit(d=>{
+   const groupId=ungroup?undefined:uid();
+   const ids=new Set(linkedIds(d,selected));
+   for(const event of d.events)if(ids.has(event.id))event.group=groupId;
+  });
+  if(!ungroup)return;
+  const first=current.events.find(event=>event.id===selectionOrigin.current);
+  if(!first||!selected.includes(first.id))return;
+  const audio=first.kind==='audio';
+  const sameType=new Set(current.events.filter(event=>(event.kind==='audio')===audio).map(event=>event.id));
+  setSelected(selected.filter(id=>sameType.has(id)));
+  if(!selectionAnchor.current||!sameType.has(selectionAnchor.current))selectionAnchor.current=first.id;
  }
- function dragMarker(ev:ReactPointerEvent,id:string){
+ function dragMarker(ev:ReactPointerEvent,id:string){const pointerView=timeline.current?.ownerDocument.defaultView??window;
   ev.stopPropagation();if(ev.button!==0||rendering||!pRef.current)return;ev.preventDefault();
   const initial=clone(pRef.current),marker=initial.markers.find(m=>m.id===id);if(!marker)return;
   const startX=ev.clientX,startScroll=timeline.current?.scrollLeft??0;let moved=false;
@@ -1080,13 +1204,13 @@ useEffect(()=>{
   });
   const move=(e:PointerEvent)=>{if(e.pointerId===ev.pointerId)apply.push(e.clientX);};
   const finish=(cancel:boolean)=>{
-   window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',cancelled);
+   pointerView.removeEventListener('pointermove',move);pointerView.removeEventListener('pointerup',up);pointerView.removeEventListener('pointercancel',cancelled);
    if(cancel){apply.cancel();if(moved){const current=pRef.current??initial;replace({...current,markers:current.markers.map(m=>m.id===id?marker:m)});}return;}
    apply.flush();if(moved){if(pRef.current?.markers.find(m=>m.id===id)?.time!==marker.time)history.current.push(initial);}else seek(marker.time,true);
   };
   const up=(e:PointerEvent)=>{if(e.pointerId===ev.pointerId)finish(false);};
   const cancelled=(e:PointerEvent)=>{if(e.pointerId===ev.pointerId)finish(true);};
-  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',cancelled);
+  pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up);pointerView.addEventListener('pointercancel',cancelled);
  }
  function renameMarker(id:string){const m=pRef.current?.markers.find(m=>m.id===id);if(!m||rendering)return;setMarkerEdit({id,name:m.name});setDialog('markerName');}
  function saveMarkerName(){if(!markerEdit?.name.trim())return;const {id,name}=markerEdit;const old=pRef.current?.markers.find(m=>m.id===id);if(old&&old.name!==name.trim())edit(d=>{const m=d.markers.find(m=>m.id===id);if(m)m.name=name.trim();});setDialog('');setMarkerEdit(null);}
@@ -1106,7 +1230,7 @@ useEffect(()=>{
   pause();setAiBusy('Transcribiendo con Groq→');setStatus(chosen?`Preparando el audio de ${chosen.label}→`:'Preparando el audio del proyecto→');
   aiAbort.current=new AbortController();
   try{
-   const sinAudio=await library.current.ensureAudio([...usedMediaIds(p)].filter(id=>p.media.some(media=>media.id===id&&media.hasAudio)));if(sinAudio.length)throw new Error(`No hay memoria para el audio de ${sinAudio.map(id=>p.media.find(media=>media.id===id)?.name??id).join(', ')}. Elimina del proyecto los medios que no uses y vuelve a intentarlo.`);
+   const sinAudio=await library.current.ensureAudio(audioIds(p));if(sinAudio.length)throw new Error(`No hay memoria para el audio de ${sinAudio.map(id=>p.media.find(media=>media.id===id)?.name??id).join(', ')}. Elimina del proyecto los medios que no uses y vuelve a intentarlo.`);
    const {samples,sampleRate,duration,from}=renderSpeechAudio(p,library.current,16000,2,chosen);
    if(duration<=0.2||!samples.length)throw new Error(chosen?'El audio seleccionado dura menos de dos décimas de segundo: no hay nada que transcribir.':'El proyecto no tiene audio que transcribir: añade algún evento de audio o de vídeo con sonido.');
    setStatus(`Enviando ${Math.round(duration)} s de audio (16 kHz mono) a Groq→`);
@@ -1247,22 +1371,34 @@ useEffect(()=>{
  // donde está en la pantalla, así que al acercar o alejar no se pierde de vista el punto de edición.
  function zoomTo(next:number){const element=timeline.current;if(!element)return;const plan=planTimelineZoom({next,zoom:zoomRef.current,playhead:seconds(cursorRef.current),scrollLeft:element.scrollLeft,viewport:element.clientWidth,span:Math.max(30,seconds(pRef.current?endTime(pRef.current):0)+10),pending:pendingScroll.current});if(Math.abs(plan.zoom-zoomRef.current)<1e-12&&!plan.fit){element.scrollLeft=plan.scrollLeft;return;}setFitTimeline(plan.fit);if(plan.fit)element.scrollLeft=0;pendingScroll.current=Math.abs(plan.zoom-zoomRef.current)<1e-12?null:plan.anchor;zoomRef.current=plan.zoom;setZoomWidthFloor(plan.minWidth);setZoom(plan.zoom);}
  function zoomAt(factor:number){zoomTo(zoomRef.current*factor);}
- function dragRegion(ev:ReactPointerEvent,edge:'start'|'end'){if(!p?.region||ev.button!==0)return;ev.stopPropagation();pause();const initial=clone(pRef.current??p);const ruler=ev.currentTarget.closest('.ruler') as HTMLElement|null;const rect=ruler?.getBoundingClientRect();const drag=frameThrottle<number>(clientX=>{const at=snapTime(Math.max(0,ticks((clientX-(rect?.left??0))/zoom)),[],0,true,24);const original=initial.region!;replace({...initial,region:{start:edge==='start'?Math.min(at,original.end-frameTicks(p.fps)):original.start,end:edge==='end'?Math.max(at,original.start+frameTicks(p.fps)):original.end}});});const move=(event:PointerEvent)=>drag.push(event.clientX);const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);drag.flush();history.current.push(initial);};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});}
+ function dragRegion(ev:ReactPointerEvent,edge:'start'|'end'){const pointerView=timeline.current?.ownerDocument.defaultView??window;if(!p?.region||ev.button!==0)return;ev.stopPropagation();pause();const initial=clone(pRef.current??p);const ruler=ev.currentTarget.closest('.ruler') as HTMLElement|null;const rect=ruler?.getBoundingClientRect();const drag=frameThrottle<number>(clientX=>{const at=snapTime(Math.max(0,ticks((clientX-(rect?.left??0))/zoom)),[],0,true,24);const original=initial.region!;replace({...initial,region:{start:edge==='start'?Math.min(at,original.end-frameTicks(p.fps)):original.start,end:edge==='end'?Math.max(at,original.start+frameTicks(p.fps)):original.end}});});const move=(event:PointerEvent)=>drag.push(event.clientX);const up=()=>{pointerView.removeEventListener('pointermove',move);pointerView.removeEventListener('pointerup',up);drag.flush();history.current.push(initial);};pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up,{once:true});}
  // Arrastrar los extremos de la región de bucle: mismo gesto que los del tramo, pero sobre el bucle.
- function dragLoopRegion(ev:ReactPointerEvent,edge:'start'|'end'){if(!p?.loopRegion||ev.button!==0)return;ev.stopPropagation();pause();const initial=clone(pRef.current??p);const ruler=ev.currentTarget.closest('.ruler') as HTMLElement|null;const rect=ruler?.getBoundingClientRect();const drag=frameThrottle<number>(clientX=>{const at=quantize(Math.max(0,ticks((clientX-(rect?.left??0))/zoom)),p.fps);const original=initial.loopRegion!;replace({...initial,loopRegion:{start:edge==='start'?Math.min(at,original.end-1):original.start,end:edge==='end'?Math.max(at,original.start+1):original.end}});});const move=(event:PointerEvent)=>drag.push(event.clientX);const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);drag.flush();history.current.push(initial);};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});}
+ function dragLoopRegion(ev:ReactPointerEvent,edge:'start'|'end'){const pointerView=timeline.current?.ownerDocument.defaultView??window;if(!p?.loopRegion||ev.button!==0)return;ev.stopPropagation();pause();const initial=clone(pRef.current??p);const ruler=ev.currentTarget.closest('.ruler') as HTMLElement|null;const rect=ruler?.getBoundingClientRect();const drag=frameThrottle<number>(clientX=>{const at=quantize(Math.max(0,ticks((clientX-(rect?.left??0))/zoom)),p.fps);const original=initial.loopRegion!;replace({...initial,loopRegion:{start:edge==='start'?Math.min(at,original.end-1):original.start,end:edge==='end'?Math.max(at,original.start+1):original.end}});});const move=(event:PointerEvent)=>drag.push(event.clientX);const up=()=>{pointerView.removeEventListener('pointermove',move);pointerView.removeEventListener('pointerup',up);drag.flush();history.current.push(initial);};pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up,{once:true});}
  function wheelTimeline(event:WheelEvent){if(!pRef.current)return;const element=event.currentTarget as HTMLElement;const lines=event.deltaMode===1?16:event.deltaMode===2?element.clientHeight:1;
   // Ctrl/Cmd + rueda (y Alt + rueda) desplazan la línea de tiempo en vertical, de arriba abajo. Hay que
   // cancelar el evento para que el navegador no aplique su propio zoom de página.
   if(event.ctrlKey||event.metaKey||event.altKey){event.preventDefault();element.scrollTop+=event.deltaY*lines;return;}
   if(event.shiftKey)return; // El navegador desplaza en horizontal con Mayús + rueda.
   event.preventDefault();zoomAt(Math.exp(-event.deltaY*lines*.0015));}
- const hasProject=!!p;
- useEffect(()=>{const element=timeline.current;if(!element)return;const observer=new ResizeObserver(()=>setTimelineViewport(element.clientWidth));setTimelineViewport(element.clientWidth);observer.observe(element);return()=>observer.disconnect();},[hasProject]);
+ // El panel puede montarse después del proyecto. Conectar la rueda al nodo real, también al reanclar.
+ const bindTimeline=useCallback((element:HTMLDivElement|null)=>{
+  timeline.current=element;
+  if(!element)return;
+  const measure=()=>setTimelineViewport(element.clientWidth);
+  const observer=new ResizeObserver(measure);
+  observer.observe(element);measure();
+  element.addEventListener('wheel',wheelTimeline,{passive:false});
+  return ()=>{
+   observer.disconnect();
+   element.removeEventListener('wheel',wheelTimeline);
+   if(timeline.current===element)timeline.current=null;
+  };
+ },[]);
  useLayoutEffect(()=>{if(fitTimeline)zoomTo(0);},[timelineViewport,timelineSpan]);
 
- useEffect(()=>{const element=timeline.current;if(!element)return;const handler=(event:WheelEvent)=>wheelTimeline(event);element.addEventListener('wheel',handler,{passive:false});return()=>element.removeEventListener('wheel',handler);},[hasProject]);
  async function save(){
   let current=pRef.current;if(!current)return;
+  cleanedProject.current=null;
   const handle=projectFile.current;
   if(handle&&current.name!==projectNameFromFile(handle.name)){current={...current,name:projectNameFromFile(handle.name)};pRef.current=current;setProject(current);}
   try{
@@ -1277,12 +1413,12 @@ useEffect(()=>{
    }
    if(handle){await projectWriter.current.write(handle,JSON.stringify(current,null,2));marcarPendiente(pRef.current!==current);setSinGuardar(pRef.current!==current);setStatus(`Proyecto guardado en ${handle.name}.${localSaved?'':' No se pudo actualizar la recuperación local.'}`);}
    else{downloadProject(current);marcarPendiente(false);setSinGuardar(false);setStatus('Proyecto descargado: no hay un archivo con permiso de escritura asociado. Abre el .SNLPRO desde Archivo → Abrir para sobrescribirlo en los próximos guardados.');}
-   if(projectId.current)await saveProject(projectId.current,current);
    const savedHandle=projectFile.current;
+   if(!savedHandle&&projectId.current)await saveProject(projectId.current,current);
    if(savedHandle){
     if(projectId.current)savedHandle.associateProject?.(projectId.current);
     const latest=pRef.current;
-    if(latest){const renamed={...latest,name:projectNameFromFile(savedHandle.name)};pRef.current=renamed;setProject(renamed);try{saveLocal(renamed);}catch{}if(projectId.current)await saveProject(projectId.current,renamed);}
+    if(latest){const renamed={...latest,name:projectNameFromFile(savedHandle.name)};pRef.current=renamed;setProject(renamed);try{saveLocal(renamed);}catch{}if(projectId.current)await saveProject(projectId.current,renamed,savedHandle);}
    }
   }catch(error){report(error);}
  }
@@ -1312,7 +1448,7 @@ useEffect(()=>{
   if(options?.saludo!==false&&mostrarBienvenida()&&new URLSearchParams(window.location.search).get('bienvenida')!=='no'){entraAlHub.current=false;setBienvenida(true);}
   librarySaveRef.current=!!options?.id;try{if(options?.id)localStorage.setItem(windowSessionKey('sinaloa-library-save-id'),id);else localStorage.removeItem(windowSessionKey('sinaloa-library-save-id'));}catch{}
   projectFile.current=handle;if(handle)handle.associateProject?.(id);else localStorage.removeItem(windowSessionKey('sinaloa-project-file'));
-  library.current.dispose();history.current=new History();
+  disposeLibrary();history.current=new History();
   replace(next);marcarPendiente(false);setSinGuardar(false);setSelected([]);seek(0);
   await restoreMedia(next);
 
@@ -1324,7 +1460,7 @@ useEffect(()=>{
   if(!await leaveCurrentProject())return;
   librarySaveRef.current=false;try{localStorage.removeItem(windowSessionKey('sinaloa-library-save-id'));}catch{}
   projectFile.current=null;try{localStorage.removeItem(windowSessionKey('sinaloa-project-file'));}catch{}
-  library.current.dispose();history.current=new History();
+  disposeLibrary();history.current=new History();
   const next=newProject();next.name=defaultProjectName();
   const id=uid();projectId.current=id;try{localStorage.setItem(PROJECT_ID_KEY,id);}catch{}
   entraAlHub.current=false;setHub(false);setDialog('');setBienvenida(saludo&&mostrarBienvenida());
@@ -1357,12 +1493,19 @@ useEffect(()=>{
   if(target)v=target.time;
   return Math.max(0,v);
  }
- function dragEvent(ev:ReactPointerEvent,e:Event,mode:'move'|'left'|'right'|'fadeIn'|'fadeOut'){
+ function dragEvent(ev:ReactPointerEvent,e:Event,mode:'move'|'left'|'right'|'fadeIn'|'fadeOut'){const pointerView=timeline.current?.ownerDocument.defaultView??window;
   console.log('[drag]',e.id.slice(0,6),mode);
   if(ev.button!==0||rendering)return;
   // Un evento bloqueado («Bloqueo» de sus Propiedades) no se mueve ni se recorta: se avisa y no se arrastra.
   if(lockedIds(p!).has(e.id)){ev.stopPropagation();setSelected([e.id]);setStatus(`«${e.name}» está bloqueado: desmarca «Bloqueo» en sus Propiedades para poder moverlo o recortarlo.`);return;}ev.stopPropagation();setTrackId(null);// `currentTarget` puede llegar vacío cuando el gesto se decide un instante después del clic.
- const lane=(ev.currentTarget as HTMLElement|null)?.closest?.('.track-lane');if(lane){const rect=lane.getBoundingClientRect();seek(quantize(Math.max(0,ticks((ev.clientX-rect.left)/zoom)),p!.fps),true);}// Al arrastrar, el puntero puede estar sobre una pista, por encima de la primera (límite de arriba) o por
+  // Ctrl/Comando selecciona al soltar o duplica al arrastrar. Ambos gestos conservan la aguja.
+  const duplicateDrag=mode==='move'&&(ev.ctrlKey||ev.metaKey);
+  const lane=(ev.currentTarget as HTMLElement|null)?.closest?.('.track-lane');
+  if(lane&&!ev.shiftKey&&!duplicateDrag){
+   const rect=lane.getBoundingClientRect();
+   seek(quantize(Math.max(0,ticks((ev.clientX-rect.left)/zoom)),p!.fps),true);
+  }
+  // Al arrastrar, el puntero puede estar sobre una pista, por encima de la primera (límite de arriba) o por
   // debajo de la última (hueco de abajo). En los dos extremos se crea una pista nueva del tipo del material.
   const pistasNuevas=new Map<string,string>();
   // Vuelve a poner en el proyecto una pista creada durante este gesto (cada movimiento parte de una copia del
@@ -1384,10 +1527,10 @@ useEffect(()=>{
    return track.id;
   };
   const zonaDeSoltado=(event:PointerEvent):{lane:string|null;donde:'top'|'bottom'|null}=>{
-   const lane=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-track]')?.getAttribute('data-track')??null;
+   const lane=(timeline.current?.ownerDocument??document).elementFromPoint(event.clientX,event.clientY)?.closest('[data-track]')?.getAttribute('data-track')??null;
    if(lane)return {lane,donde:null};
-   const carriles=Array.from(document.querySelectorAll<HTMLElement>('.track-lane'));
-   const contenido=document.querySelector('.timeline-content')?.getBoundingClientRect();
+   const carriles=Array.from((timeline.current?.ownerDocument??document).querySelectorAll<HTMLElement>('.track-lane'));
+   const contenido=(timeline.current?.ownerDocument??document).querySelector('.timeline-content')?.getBoundingClientRect();
    if(!carriles.length||!contenido)return {lane:null,donde:null};
    if(event.clientX<contenido.left||event.clientX>contenido.right)return {lane:null,donde:null};
    const primera=carriles[0].getBoundingClientRect(),ultima=carriles[carriles.length-1].getBoundingClientRect();
@@ -1396,6 +1539,7 @@ useEffect(()=>{
    return {lane:null,donde:null};
   };
   const initial=clone(pRef.current??p!);let ids=selected.includes(e.id)?selected:[e.id];
+  if(!selected.length||(!ev.shiftKey&&!ev.ctrlKey&&!ev.metaKey))selectionOrigin.current=e.id;
   // Mayús+clic selecciona el rango entre el ancla y este evento (todos los que quedan dentro, de cualquier pista);
   // Ctrl o Comando+clic suma o quita el evento de uno en uno. En los dos casos el gesto de mover no llega a empezar.
   if(ev.shiftKey&&!ev.ctrlKey&&!ev.metaKey){
@@ -1406,7 +1550,6 @@ useEffect(()=>{
   return;
   }
   const speedDrag=(mode==='left'||mode==='right')&&(ev.ctrlKey||ev.metaKey)&&(e.kind==='video'||e.kind==='audio');
-  const duplicateDrag=mode==='move'&&(ev.ctrlKey||ev.metaKey);
   selectionAnchor.current=e.id;
   const clickSelection=selected.includes(e.id)?selected.filter(id=>id!==e.id):[...selected,e.id];
   ids=vincs(initial,ids).filter(id=>!lockedIds(initial).has(id));
@@ -1419,15 +1562,23 @@ useEffect(()=>{
   // Mover o recortar copia el proyecto y lo sustituye: se aglutina a un repintado por fotograma (el ratón emite
   // muchos más movimientos que fotogramas) y se fuerza el último al soltar, que es donde queda el evento.
   const apply=frameThrottle<PointerEvent>((event)=>{let d=ticks((event.clientX-startX)/zoom);if(!changed&&Math.abs(event.clientX-startX)<2&&Math.abs(event.clientY-startY)<2)return;if(!changed&&duplicateDrag)setSelected(ids);changed=true;const next=clone(dragBase);if(mode==='move'){d=snapTime(e.start+d,ids,e.duration)-e.start;d=Math.max(d,-Math.min(...dragBase.events.filter(x=>ids.includes(x.id)).map(x=>x.start)));const zona=zonaDeSoltado(event);console.log('[zona2]',JSON.stringify(zona),'y',Math.round(event.clientY),'trackE',e.trackId.slice(0,6),'ids',ids.length);for(const x of next.events.filter(x=>ids.includes(x.id))){x.start+=d;const clase=x.kind==='audio'?'audio':'video';if(x.trackId!==e.trackId)continue;const creadaEnEsteGesto=[...pistasNuevas.entries()].find(([,identificador])=>identificador===zona.lane);if(creadaEnEsteGesto){const [tipo,lado]=creadaEnEsteGesto[0].split(':');x.trackId=pistaConId(next,creadaEnEsteGesto[1],tipo==='audio'?'audio':'video',lado==='top'?'top':'bottom');}else if(zona.lane){if(next.tracks.find(t=>t.id===zona.lane)?.kind===clase)x.trackId=zona.lane;}else if(zona.donde)x.trackId=nuevaPistaPara(next,clase,zona.donde);}if(!duplicateDrag&&ripple!=='off'){const blockEnd=Math.max(...dragBase.events.filter(x=>ids.includes(x.id)).map(x=>x.start+x.duration));const tracks=new Set(dragBase.events.filter(x=>ids.includes(x.id)).map(x=>x.trackId));for(const x of next.events){if(ids.includes(x.id))continue;if(x.start>=blockEnd-1&&(ripple==='all'||tracks.has(x.trackId)))x.start=Math.max(0,x.start+d);}}}
-   else if(mode==='left'||mode==='right'){const edge=mode==='left'?e.start:e.start+e.duration;d=snapTime(edge+d,ids)-edge;if(speedDrag){stretchEvent(next,e.id,mode,d,ripple);const rate=next.events.find(item=>item.id===e.id)!.speed;setStatus(`Velocidad: ${rate.toFixed(2)}× · Ctrl/Comando + borde: acortar acelera, alargar ralentiza.`);}else trim(next,e.id,mode,d,ripple,true);}else{const value=Math.max(0,quantize(e[mode]+(mode==='fadeOut'?-d:d),next.fps));for(const x of next.events.filter(x=>ids.includes(x.id))){x.gainCurve=undefined;x[mode]=Math.min(x.duration,value);}}if(crossfades&&['move','left','right'].includes(mode))autoCrossfade(next,ids,initial);replace(next);});
+   else if(mode==='left'||mode==='right'){const edge=mode==='left'?e.start:e.start+e.duration;d=snapTime(edge+d,ids)-edge;if(speedDrag){stretchEvent(next,e.id,mode,d,ripple);const rate=next.events.find(item=>item.id===e.id)!.speed;setStatus(`Velocidad: ${rate.toFixed(2)}× · Ctrl/Comando + borde: acortar acelera, alargar ralentiza.`);}else trim(next,e.id,mode,d,ripple,true);}else{const value=Math.max(0,quantize(e[mode]+(mode==='fadeOut'?-d:d),next.fps));
+    // Cada tirador de fundido modifica solo su clip, aunque haya una selección múltiple o un grupo.
+    const target=next.events.find(item=>item.id===e.id);
+    if(target){target.gainCurve=undefined;target[mode]=Math.min(target.duration,value);}
+   }if(crossfades&&['move','left','right'].includes(mode))autoCrossfade(next,ids,initial);replace(next);});
   const move=(event:PointerEvent)=>apply.push(event);
-  const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',cancel);apply.flush();if(changed){history.current.push(initial);const next=clone(pRef.current!);if(mode==='move'){if(lockEnvelopes&&!duplicateDrag)desplazarEnvolventes(initial,next,ids);if(crossfades)autoCrossfade(next,ids,initial);}replace(next);if(duplicateDrag)setStatus('Copia creada. Deshacer restaura los eventos y los medios.');}else if(duplicateDrag)setSelected(clickSelection);};const cancel=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',cancel);apply.flush();replace(initial);setSelected(originalIds);};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});window.addEventListener('pointercancel',cancel,{once:true});
+  const up=()=>{pointerView.removeEventListener('pointermove',move);pointerView.removeEventListener('pointerup',up);pointerView.removeEventListener('pointercancel',cancel);apply.flush();if(changed){history.current.push(initial);const next=clone(pRef.current!);if(mode==='move'){if(lockEnvelopes&&!duplicateDrag)desplazarEnvolventes(initial,next,ids);if(crossfades)autoCrossfade(next,ids,initial);}replace(next);if(duplicateDrag)setStatus('Copia creada. Deshacer restaura los eventos y los medios.');}else if(duplicateDrag)setSelected(clickSelection);};const cancel=()=>{pointerView.removeEventListener('pointermove',move);pointerView.removeEventListener('pointerup',up);pointerView.removeEventListener('pointercancel',cancel);apply.flush();replace(initial);setSelected(originalIds);};pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up,{once:true});pointerView.addEventListener('pointercancel',cancel,{once:true});
  }
- function resize(ev:ReactPointerEvent,kind:'upper'|'left'|'track'|'meters',id?:string){ev.preventDefault();if(kind==='track')ev.stopPropagation();const startX=ev.clientX,startY=ev.clientY,original=kind==='upper'?upperHeight:kind==='left'?leftWidth:kind==='meters'?metersWidth:p!.tracks.find(t=>t.id===id)!.height;const initial=clone(pRef.current??p!);const move=(event:PointerEvent)=>{if(kind==='upper')setUpperHeight(Math.max(25,Math.min(70,original+(event.clientY-startY)/window.innerHeight*100)));else if(kind==='left')setLeftWidth(Math.max(28,Math.min(68,original+(event.clientX-startX)/window.innerWidth*100)));else if(kind==='meters')setMetersWidth(Math.max(54,Math.min(420,original+(startX-event.clientX))));else{const next=clone(initial);next.tracks.find(t=>t.id===id)!.height=Math.max(28,Math.min(220,original+event.clientY-startY));replace(next);}};const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);if(kind==='track')history.current.push(initial);};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});}
+ function resizeTrack(ev:ReactPointerEvent,id:string){const pointerView=timeline.current?.ownerDocument.defaultView??window;
+  ev.preventDefault();ev.stopPropagation();const startY=ev.clientY,original=p!.tracks.find(t=>t.id===id)!.height;
+  const initial=clone(pRef.current??p!);const move=(event:PointerEvent)=>{const next=clone(initial);next.tracks.find(t=>t.id===id)!.height=Math.max(28,Math.min(220,original+event.clientY-startY));replace(next);};
+  const up=()=>{pointerView.removeEventListener('pointermove',move);history.current.push(initial);};pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up,{once:true});
+ }
  // Arrastrar sobre la regla o sobre un hueco de la línea de tiempo define el tramo de renderizado; un clic
  // suelto solo mueve la aguja. Con Ctrl o Cmd el mismo gesto define la región de bucle, que es independiente
  // del tramo: el tramo dice qué se renderiza y el bucle qué se repite al reproducir.
- function beginRegionDrag(ev:ReactPointerEvent,rect:{left:number}){
+ function beginRegionDrag(ev:ReactPointerEvent,rect:{left:number}){const pointerView=timeline.current?.ownerDocument.defaultView??window;
   if(!p||ev.button!==0)return;
   const which:'region'|'loopRegion'=(ev.ctrlKey||ev.metaKey)?'loopRegion':'region';
   const at=(clientX:number)=>{const value=Math.max(0,ticks((clientX-rect.left)/zoom));return which==='region'?snapTime(value,[],0,true,24):quantize(value,p.fps);};
@@ -1437,10 +1588,10 @@ useEffect(()=>{
   // repintado por fotograma y se fuerza el último al soltar para que el tramo acabe donde quedó el puntero.
   const drag=frameThrottle<number>(clientX=>{moved=true;const range=normalizeRange(origin,at(clientX),initial.fps);replace(which==='loopRegion'?{...initial,loopRegion:range}:{...initial,region:range});});
   const move=(event:PointerEvent)=>{if(!moved&&Math.abs(event.clientX-ev.clientX)<4)return;drag.push(event.clientX);};
-  const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);drag.flush();if(!moved)return;history.current.push(initial);const current=pRef.current;if(!current)return;const range=which==='loopRegion'?current.loopRegion:current.region;if(!range)return;setStatus(which==='loopRegion'
+  const up=()=>{pointerView.removeEventListener('pointermove',move);pointerView.removeEventListener('pointerup',up);drag.flush();if(!moved)return;history.current.push(initial);const current=pRef.current;if(!current)return;const range=which==='loopRegion'?current.loopRegion:current.region;if(!range)return;setStatus(which==='loopRegion'
     ?`Bucle: ${tc(range.start)} → ${tc(range.end)} · ${seconds(range.end-range.start).toFixed(2)} s. Actívalo con ${shortcutLabel('loop')}: la reproducción se repetirá dentro de esta zona, sin tocar el tramo de renderizado.`
     :`Tramo: ${tc(range.start)} → ${tc(range.end)} · ${seconds(range.end-range.start).toFixed(2)} s. Elige «Tramo» en Renderizar como… para renderizar solo esta parte.`);};
-  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});
+  pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up,{once:true});
  }
  function rulerPointer(ev:ReactPointerEvent){
   if(!p||ev.button!==0)return;
@@ -1456,7 +1607,7 @@ useEffect(()=>{
  // Arrastrar la aguja con el puntero: el cursor sigue al puntero, con el ajuste magnético de la línea de tiempo.
  // `jump` distingue el clic —que coloca la aguja donde se pulsa— del agarre de la aguja, que la mueve solo al
  // arrastrar: así agarrarla a unos píxeles de la línea no la hace saltar.
- function scrubFromRuler(ev:{clientX:number},rect:{left:number},jump=true){
+ function scrubFromRuler(ev:{clientX:number},rect:{left:number},jump=true){const pointerView=timeline.current?.ownerDocument.defaultView??window;
   if(!p)return;
   const at=(clientX:number)=>snapTime(ticks(Math.max(0,clientX-rect.left)/zoom));
   if(jump)seek(at(ev.clientX),true);
@@ -1464,8 +1615,8 @@ useEffect(()=>{
   // y se fuerza el último al soltar, así la aguja termina donde quedó el puntero sin encolar repintados.
   const drag=frameThrottle<number>(clientX=>seek(at(clientX),true));
   const move=(event:PointerEvent)=>drag.push(event.clientX);
-  const up=()=>{window.removeEventListener('pointermove',move);drag.flush();};
-  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});
+  const up=()=>{pointerView.removeEventListener('pointermove',move);drag.flush();};
+  pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up,{once:true});
  }
  // La aguja también se agarra desde los carriles, no solo desde la regla: si el clic cae a menos de
  // `PLAYHEAD_GRAB_PIXELS` de la línea, el gesto es para moverla —igual que en la regla— y no para mover o
@@ -1479,7 +1630,7 @@ useEffect(()=>{
  }
  // El agarre desde un carril se hace en la **fase de captura**: así la aguja se lleva antes que el evento de
  // debajo, la envolvente o el hueco, y ninguno de ellos llega a empezar su gesto.
- function playheadGrab(ev:ReactPointerEvent){
+ function playheadGrab(ev:ReactPointerEvent){const pointerView=timeline.current?.ownerDocument.defaultView??window;
   if((ev.ctrlKey||ev.metaKey)&&(ev.target as HTMLElement).closest('.timeline-event'))return;
   if((ev.target as HTMLElement).closest(".transition-junction,.trim-handle,.fade-handle,.event-button"))return;
   if(ev.button!==0)return;
@@ -1493,17 +1644,17 @@ useEffect(()=>{
   // puede subir o bajar de pista —y crear una nueva si se lleva al límite— sin que la aguja se interponga.
   if(!evento){scrubFromRuler(ev,rect,false);return;}
   const x0=ev.clientX,y0=ev.clientY;
-  const descartar=()=>window.removeEventListener('pointermove',decidir);
+  const descartar=()=>pointerView.removeEventListener('pointermove',decidir);
   const decidir=(event:PointerEvent)=>{
    const dx=Math.abs(event.clientX-x0),dy=Math.abs(event.clientY-y0);
    if(dx<3&&dy<3)return;
-   window.removeEventListener('pointermove',decidir);
-   window.removeEventListener('pointerup',descartar);
+   pointerView.removeEventListener('pointermove',decidir);
+   pointerView.removeEventListener('pointerup',descartar);
    if(dx>dy)scrubFromRuler(ev,rect,false);
    else dragEvent(ev,evento,'move');
   };
-  window.addEventListener('pointermove',decidir);
-  window.addEventListener('pointerup',descartar,{once:true});
+  pointerView.addEventListener('pointermove',decidir);
+  pointerView.addEventListener('pointerup',descartar,{once:true});
  }
  // Para el «clic para añadir un punto» de la envolvente, que va por `onClick`: si el clic cayó sobre la aguja,
  // el gesto era para moverla y no se añade nada.
@@ -1514,7 +1665,7 @@ useEffect(()=>{
   return true;
  }
  // Mantener el clic en la aguja la desplaza a izquierda o derecha, respetando el ajuste magnético.
- function dragPlayhead(ev:ReactPointerEvent){
+ function dragPlayhead(ev:ReactPointerEvent){const pointerView=timeline.current?.ownerDocument.defaultView??window;
   if(!p||ev.button!==0||rendering)return;
   ev.stopPropagation();ev.preventDefault();pause();setDraggingPlayhead(true);
   const content=ev.currentTarget.parentElement;if(!content)return;
@@ -1522,8 +1673,8 @@ useEffect(()=>{
   const at=(clientX:number)=>snapTime(ticks(Math.max(0,clientX-rect.left)/zoom));
   const drag=frameThrottle<number>(clientX=>seek(at(clientX)));
   const move=(event:PointerEvent)=>drag.push(event.clientX);
-  const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);drag.flush();setDraggingPlayhead(false);};
-  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});
+  const up=()=>{pointerView.removeEventListener('pointermove',move);pointerView.removeEventListener('pointerup',up);drag.flush();setDraggingPlayhead(false);};
+  pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up,{once:true});
  }
 // ---------------------------------------------------------------- redimensionar desde la vista previa
 // El tamaño del medio del evento, para que la caja de la vista previa sea la del contenido y no la del
@@ -1702,9 +1853,9 @@ useEffect(()=>{
  }
  // Reordenar arrastrando: la pista se coloca en la posición de la cabecera sobre la que se suelta, sin salir
  // de su grupo (las de vídeo entre las de vídeo y las de audio entre las de audio).
- function dragTrackOrder(ev:ReactPointerEvent,id:string){
+ function dragTrackOrder(ev:ReactPointerEvent,id:string){const pointerView=timeline.current?.ownerDocument.defaultView??window;
   const startY=ev.clientY;let moved=false;
-  const headers=()=>Array.from(document.querySelectorAll<HTMLElement>('#track-headers .track-header'));
+  const headers=()=>Array.from((timeline.current?.ownerDocument??document).querySelectorAll<HTMLElement>('#track-headers .track-header'));
   const move=(event:PointerEvent)=>{
    if(!moved&&Math.abs(event.clientY-startY)<6)return;
    moved=true;
@@ -1714,11 +1865,11 @@ useEffect(()=>{
    trackDropRef.current=index;setTrackDropIndex(index);
   };
   const up=()=>{
-   window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);
+   pointerView.removeEventListener('pointermove',move);pointerView.removeEventListener('pointerup',up);
    const target=trackDropRef.current;trackDropRef.current=null;setTrackDropIndex(null);
    if(moved&&target!==null)reorderTrack(id,target);
   };
-  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});
+  pointerView.addEventListener('pointermove',move);pointerView.addEventListener('pointerup',up,{once:true});
  }
  function reorderTrack(id:string,index:number){
   const current=pRef.current;if(!current)return;
@@ -2144,9 +2295,14 @@ useEffect(()=>{
   const current=pRef.current;if(!current)return[];
   const index=current.tracks.findIndex(t=>t.id===id);const track=current.tracks[index];if(!track)return[];
   const toggle=(key:'mute'|'solo')=>edit(d=>{const t=d.tracks.find(t=>t.id===id);if(t)t[key]=!t[key];});
+  const setColor=(color?:TrackColor)=>edit(d=>{const t=d.tracks.find(t=>t.id===id);if(t)t.color=color;});
   return [
    ...videoTrackMenu(id),
    {separator:true},
+   {label:'Color en la línea de tiempo',items:[
+    {label:'Automático (según tipo)',checked:!track.color,onSelect:()=>setColor(undefined)},
+    ...TRACK_COLORS.map(item=>({label:item.label,checked:track.color===item.id,onSelect:()=>setColor(item.id)})),
+   ]},
    {label:'Insertar texto en esta pista…',hint:track.kind==='video'?'Títulos y texto':'Solo en pistas de vídeo, imágenes, textos o subtítulos',disabled:track.kind!=='video',onSelect:()=>insertTextOnTrack(id)},
    {label:'Transcribir esta pista (Groq)…',hint:track.kind==='audio'?'Solo su audio, no el del resto del proyecto':'Solo pistas de audio',disabled:track.kind!=='audio',onSelect:()=>{setTrackId(id);setSelected([]);setSubtitleScope('selection');setDialog('subtitles');}},
    {separator:true},
@@ -2373,18 +2529,48 @@ useEffect(()=>{
   <nav className="menubar" aria-label="Menú principal">
    {menu('Archivo',[['Inicio · proyectos guardados',()=>{pause();setHub(true);}],['Nuevo proyecto',()=>setDialog('new')],['Abrir o importar proyecto (SNLPRO, corte15, XML, EDL)→',()=>void chooseProject()],[`Guardar proyecto · ${shortcutLabel('save')}`,save],['Importar medios→',()=>fileInput.current?.click()],null,['Propiedades del proyecto→',()=>setDialog('project')],['Exportar los marcadores (capítulos y subtítulos)…',openMarkerExport],['Renderizar como…',openExport],['Lote de renderizado…',openExport]])}
    {menu('Editar',[[`Deshacer · ${shortcutLabel('undo')}`,undo],[`Rehacer · ${shortcutLabel('redo')}`,redo],null,['Cortar',()=>copy(true)],['Copiar',()=>copy()],['Pegar',()=>paste()],['Duplicar',()=>paste(true)],['Dividir · S',doSplit],['Eliminar',()=>edit(d=>removeEvents(d,selected,ripple))],['Agrupar · G',()=>group()],['Desagrupar · U',()=>group(true)],null,['Deslizar el contenido · (slip)',()=>slipSelected(-1)],['Deslizar el contenido  (slip)',()=>slipSelected(1)],['Desplazar el evento · (slide)',()=>slideSelected(-1)],['Desplazar el evento  (slide)',()=>slideSelected(1)],['Recortar el inicio hasta el cursor (rizo)',()=>rippleTrimSelected('left')],['Recortar el final hasta el cursor (rizo)',()=>rippleTrimSelected('right')]])}
-   {menu('Ver',[['Medios de proyecto',()=>setTab('media')],['Explorador local',()=>setTab('explorer')],['Transiciones',()=>setTab('transitions')],['Efectos de video',()=>setTab('effects')],['Generadores de medios',()=>setTab('generators')],['Mezclador→',()=>setDialog('mixer')],['Trimmer→',()=>selectedMedia&&setDialog('trimmer')],['Restablecer distribución',()=>{setUpperHeight(45);setLeftWidth(48);setFitTimeline(false);setZoomWidthFloor(0);setZoom(65);}]])}
+   {menu('Ver',[['Medios de proyecto',()=>setTab('media')],['Explorador local',()=>setTab('explorer')],['Transiciones',()=>setTab('transitions')],['Efectos de video',()=>setTab('effects')],['Generadores de medios',()=>setTab('generators')],['Mezclador→',()=>setDialog('mixer')],['Trimmer→',()=>selectedMedia&&setDialog('trimmer')],['Recuperar paneles externos',()=>workspace.current?.recover()],['Restablecer distribución',()=>{resetWorkspace();setFitTimeline(false);setZoomWidthFloor(0);setZoom(65);}]])}
    {menu('Insertar',[['Grabar voz…',openRecorder],['Grabar pantalla…',openScreenRecorder],['Capturar región…',()=>void captureRegion()],['Pista de video',()=>edit(d=>d.tracks.unshift(newTrack('video')))],['Pista de audio',()=>edit(d=>d.tracks.push(newTrack('audio')))],['Texto→',()=>generator('text')],['Color sólido→',()=>generator('color')],['Marcador · M',marker],['Región de 5 segundos',()=>edit(d=>{d.region={start:cursor,end:cursor+ticks(5)};})],['Región de bucle de 5 segundos',()=>edit(d=>{d.loopRegion={start:cursor,end:cursor+ticks(5)};})],['Bucle desde el tramo',loopFromRegion]])}
    {menu('Herramientas',[['Propiedades del evento→',()=>selectedEvent&&setDialog('event')],['Panoramización y recorte→',()=>selectedEvent&&setDialog('pancrop')],['Títulos y texto→',()=>selectedEvent&&selectedEvent.kind==='text'&&setDialog('titles')],['Movimiento de pista→',()=>selectedTrack&&setDialog('trackmotion')],['Efectos de vídeo→',()=>selectedEvent&&selectedEvent.kind!=='audio'&&setDialog('effects')],null,['Quitar bandas negras (analizar los píxeles)',()=>void removeLetterboxing('detect')],['Encajar el contenido al fotograma (cubrir)',()=>void removeLetterboxing('cover')],['Ajustar el contenido al fotograma (encajar)',()=>void removeLetterboxing('fit')],null,['Exportar los marcadores (capítulos y subtítulos)…',openMarkerExport],['Renderizar como…',openExport]])}
-   {menu('Configuración',[['Claves de API (Groq y Pexels)→',()=>{setDraftKeys(apiKeys);setDialog('keys')}],['Proyecto y almacenamiento→',()=>setDialog('project')],['Activar/desactivar ajuste magnético',()=>setSnap(!snap)]])}
+   {menu('Configuración',[['Claves de API (Groq y Pexels)→',()=>{setDraftKeys(apiKeys);setDialog('keys')}],['Proyecto y almacenamiento→',()=>setDialog('project')],['Espacios de trabajo',()=>setDialog('workspaces')],['Restablecer interfaz',resetWorkspace],['Limpiar',()=>setDialog('clean')],['Activar/desactivar ajuste magnético',()=>setSnap(!snap)]])}
    {menu('Ayuda',[['Funciones y atajos',()=>setDialog('help')],['Ver la bienvenida',()=>{entraAlHub.current=false;setBienvenida(true);}]])}
   </nav></header>
   <div className="toolbar" role="toolbar" aria-label="Proyecto y captura"><Tool label="Nuevo proyecto" onClick={()=>setDialog('new')}><FilePlus/></Tool><Tool label={`Abrir proyecto (${shortcutLabel('open')})`} onClick={()=>void chooseProject()}><FolderOpen/></Tool><Tool label={`Guardar proyecto (${shortcutLabel('save')})`} onClick={save}><Save/></Tool><span className="separator"/><Tool label="Importar medios" onClick={()=>fileInput.current?.click()} disabled={busy||rendering}><Film/></Tool><Tool label={`Propiedades del proyecto (${shortcutLabel('properties')})`} onClick={()=>setDialog('project')}><Settings/></Tool><span className="separator"/><Tool label={`Deshacer (${shortcutLabel('undo')})`} onClick={undo} disabled={!history.current.past.length}><Undo2/></Tool><Tool label={`Rehacer (${shortcutLabel('redo')})`} onClick={redo} disabled={!history.current.future.length}><Redo2/></Tool><span className="separator"/><Tool label="Dividir (S)" onClick={doSplit}><Scissors/></Tool><Tool label={`Copiar (${shortcutLabel('copy')})`} onClick={()=>copy()} disabled={!selected.length}><Copy/></Tool><Tool label={`Pegar (${shortcutLabel('paste')})`} onClick={()=>paste()}><Clipboard/></Tool><button className="voice-launch" title="Grabar voz" onClick={openRecorder} disabled={busy||rendering}><Mic size={14}/> Grabar voz</button><button className="voice-launch screen-launch" title="Grabar pantalla" onClick={openScreenRecorder} disabled={busy||rendering}><ScreenShare size={14}/> Grabar pantalla</button><button className="voice-launch screen-launch" aria-label="Capturar región" onClick={()=>void captureRegion()} disabled={busy||rendering} title="Capturar región para añadirla a Medios de proyecto"><Scissors size={14}/> Capturar región</button><span className="grow"/><span className={!instalada&&instalacion?'install-attention':undefined} data-instalable={!instalada&&instalacion?'true':'false'}> <Tool label={instalada?'Sinaloa Pro ya está instalado en el escritorio':'Instalar Sinaloa Pro en el escritorio (ventana propia, sin las barras del navegador)'} onClick={()=>void instalar()} active={instalada}><IconoInstalar/></Tool></span><label className="wave-gain" title="Zoom visual de la onda: no altera el volumen ni la exportación">Ondas <select aria-label="Ampliación visual de las ondas" value={waveGain} onChange={e=>setWaveGain(Number(e.target.value))}>{[1,2,4,8,16,32].map(g=><option key={g} value={g}>×{g}</option>)}</select></label><button className="render-button" onClick={openExport} disabled={!p.events.length||busy}><Download size={14}/> Renderizar como…</button></div>
   {missing.length>0&&<p className="capability-warning" role="alert">Este navegador no expone {missing.join(', ')}. Importar, reproducir o exportar pueden fallar por ello. El editor comprueba estas APIs al arrancar en lugar del nombre del navegador; para editar, usa una versión actual de Chrome, Edge o Firefox.</p>}
-  <div className="upper" style={{height:`${upperHeight}vh`}}>
-   <section className="media-panel" style={{width:`${leftWidth}%`}}>
-    <div className="panel-toolbar"><Tool label="Importar medios" onClick={()=>fileInput.current?.click()} disabled={busy}><FolderOpen/></Tool><Tool label="Insertar medio seleccionado" onClick={()=>selectedMedia&&insertMedia(selectedMedia)} disabled={!selectedMedia}><Plus/></Tool><Tool label="Revincular medio seleccionado" onClick={()=>{setRelinkId(mediaSelected);relinkInput.current?.click();}} disabled={!selectedMedia}><Link/></Tool><Tool label="Abrir el trimmer del medio seleccionado" onClick={()=>setDialog('trimmer')} disabled={!selectedMedia}><Scissors/></Tool><span className="separator"/><Search size={13}/><input className="search" placeholder="Buscar medios" aria-label="Buscar medios" value={search} onChange={e=>setSearch(e.target.value)}/><button className="ai-button" onClick={()=>{setSubtitleScope('project');setDialog('subtitles');}} disabled={!!aiBusy||rendering||!p.events.length} title="Transcribe el audio del proyecto con Groq y crea el archivo .srt y los subtítulos en la línea de tiempo; antes pregunta cuántas palabras lleva cada uno"><Type size={13}/>{aiBusy.startsWith('Transcribiendo')||aiBusy.startsWith('Preparando')?'Generando→':'Generar subtítulos'}</button><button className="ai-button" aria-label="Transcribir la selección" onClick={()=>{setSubtitleScope('selection');setDialog('subtitles');}} disabled={!!aiBusy||rendering||!p.events.length} title="Transcribir la selección: solo el audio de lo que está seleccionado en la línea de tiempo —una pista de audio entera, si pulsas su cabecera, o los clips elegidos dentro de ella—. Los subtítulos aparecen en su sitio y el resto del audio no se envía"><Mic size={13}/></button><button className="ai-button" aria-label="Recursos Pexels" onClick={openPexels} disabled={!!aiBusy||rendering} title="Busca recursos en Pexels y colócalos en la línea de tiempo"><Film size={13}/>Recursos Pexels</button>{selectedMedia?.kind==='subtitle'&&<button className="ai-button" onClick={()=>downloadSubtitles(selectedMedia)} title="Descargar el archivo .srt de los subtítulos seleccionados"><Download size={13}/>Descargar .srt</button>}<span className="grow"/><span className="meta">{p.media.length} {p.media.length===1?'archivo':'archivos'}</span></div>
-    <Tabs value={tab} onValueChange={setTab} className="media-tabs">
+  <DockWorkspace ref={workspace} tab={tab} select={setTab}
+   toolbar={<div className="panel-toolbar"><Tool label="Importar medios" onClick={()=>fileInput.current?.click()} disabled={busy}><FolderOpen/></Tool><Tool label="Insertar medio seleccionado" onClick={()=>selectedMedia&&insertMedia(selectedMedia)} disabled={!selectedMedia}><Plus/></Tool><Tool label="Revincular medio seleccionado" onClick={()=>{setRelinkId(mediaSelected);relinkInput.current?.click();}} disabled={!selectedMedia}><Link/></Tool><Tool label="Abrir el trimmer del medio seleccionado" onClick={()=>setDialog('trimmer')} disabled={!selectedMedia}><Scissors/></Tool><span className="separator"/><Search size={13}/><input className="search" placeholder="Buscar medios" aria-label="Buscar medios" value={search} onChange={e=>setSearch(e.target.value)}/><button className="ai-button" onClick={()=>{setSubtitleScope('project');setDialog('subtitles');}} disabled={!!aiBusy||rendering||!p.events.length} title="Transcribe el audio del proyecto con Groq y crea el archivo .srt y los subtítulos en la línea de tiempo; antes pregunta cuántas palabras lleva cada uno"><Type size={13}/>{aiBusy.startsWith('Transcribiendo')||aiBusy.startsWith('Preparando')?'Generando→':'Generar subtítulos'}</button><button className="ai-button" aria-label="Transcribir la selección" onClick={()=>{setSubtitleScope('selection');setDialog('subtitles');}} disabled={!!aiBusy||rendering||!p.events.length} title="Transcribir la selección: solo el audio de lo que está seleccionado en la línea de tiempo —una pista de audio entera, si pulsas su cabecera, o los clips elegidos dentro de ella—. Los subtítulos aparecen en su sitio y el resto del audio no se envía"><Mic size={13}/></button><button className="ai-button" aria-label="Recursos Pexels" onClick={openPexels} disabled={!!aiBusy||rendering} title="Busca recursos en Pexels y colócalos en la línea de tiempo"><Film size={13}/>Recursos Pexels</button>{selectedMedia?.kind==='subtitle'&&<button className="ai-button" onClick={()=>downloadSubtitles(selectedMedia)} title="Descargar el archivo .srt de los subtítulos seleccionados"><Download size={13}/>Descargar .srt</button>}<span className="grow"/><span className="meta">{p.media.length} {p.media.length===1?'archivo':'archivos'}</span></div>}
+   meta={<div className="media-meta">{selectedMedia?`${selectedMedia.name} · ${selectedMedia.width?`${selectedMedia.width} × ${selectedMedia.height} · `:''}${selectedMedia.mime}`:'Selecciona o importa un medio para ver sus propiedades.'}</div>}
+   preview={
+   <section className="preview-panel"><div className="panel-toolbar"><Tool label={`Propiedades del proyecto (${shortcutLabel('properties')})`} onClick={()=>setDialog('project')}><Settings/></Tool><span className="preview-panel-name">Vista previa de video</span><span className="grow"/>
+ <button type="button" className="guide-toggle" aria-label="Guías e imán" aria-pressed={previewGuides}
+   title={(previewGuides?'Desactivar':'Activar')+' guías e imán. Mantén Ctrl al arrastrar para mover libremente.'}
+   onClick={togglePreviewGuides}><Grid3x3 size={14}/><span>Guías</span></button><span className="preview-zoom" role="group" aria-label="Zoom de la vista previa"><Tool label="Alejar la vista previa" onClick={()=>setPreviewZoom(current=>Math.max(PREVIEW_MIN_ZOOM,Number((current/1.25).toFixed(4))))}><ZoomOut/></Tool><Tool label="Acercar la vista previa" onClick={()=>setPreviewZoom(current=>Math.min(PREVIEW_MAX_ZOOM,Number((current*1.25).toFixed(4))))}><ZoomIn/></Tool><button className="range-button" aria-label="Ajustar la vista previa al panel" title="Ajustar la vista previa al panel (vuelve al 100 %)" onClick={()=>setPreviewZoom(1)}>{Math.round(previewZoom*100)} %</button></span><Choice label="Calidad de vista previa" value={quality} onChange={setQuality} items={[["quarter","Borrador (cuarto)"],["half","Buena (mitad)"],["full","La mejor (total)"]]}/><Tool label="Guardar fotograma como imagen (PNG)" disabled={capturingFrame||rendering||busy} onClick={()=>void captureFrame()}><Camera/></Tool></div><div className="monitor" ref={attachMonitor} data-zoomed={previewZoom>1} data-monitor-width={monitorSize.width} data-monitor-height={monitorSize.height} title="Rueda del ratón: acerca o aleja la vista previa"><div className="monitor-frame" data-fit-width={previewFit.width} data-fit-height={previewFit.height} style={{width:previewFrame.width,height:previewFrame.height}}><canvas ref={canvas} aria-label="Composición del proyecto" style={{aspectRatio:`${p.width}/${p.height}`}}/><PreviewOverlay guides={previewGuides} project={p} event={selectedEvent??null} track={selectedEvent?null:(selectedTrack??null)} pose={selectedEvent?pose(selectedEvent,cursor):(selectedTrack?trackPose(selectedTrack,cursor):NEUTRAL_POSE)} source={selectedEvent?previewSource(selectedEvent):null} onBegin={beginPreviewDrag} onEnd={endPreviewDrag} onPose={updatePreviewPose} onMask={selectedEvent?updatePreviewMask:undefined} onStatus={setStatus} extraSelected={Math.max(0,selected.length-1)}/></div></div><div className="preview-transport"><Tool label={playing?'Pausa':'Reproducir'} onClick={()=>playing?pause():void beginPlayback()}>{playing?<Pause/>:<Play/>}</Tool><Tool label="Detener" onClick={()=>{pause();seek(startPosition.current);}}><Square/></Tool><Tool label="Fotograma anterior" onClick={()=>seek(quantize(cursor-frameTicks(p.fps),p.fps))}><StepBack/></Tool><Tool label="Fotograma siguiente" onClick={()=>seek(quantize(cursor+frameTicks(p.fps),p.fps))}><StepForward/></Tool><span>{tc(cursor)}</span><label title="Solo afecta a la previsualización; no cambia los clips ni la exportación">Velocidad <select aria-label="Velocidad de reproducción" value={previewSpeed} onChange={e=>{const rate=Number(e.target.value);audio.current.setRate(rate);setPreviewSpeed(rate);}}>{PREVIEW_SPEEDS.map(rate=><option key={rate} value={rate}>{rate}×</option>)}</select></label></div><div className="preview-meta"><span>Proyecto: {p.width}×{p.height}, {(p.fps.num/p.fps.den).toFixed(3)}p<br/>Audio: {p.sampleRate} Hz · estéreo</span><span>Fotograma: {Math.floor(cursor/frameTicks(p.fps))}<br/>Vista: {quality==='full'?'total':quality==='half'?'1/2':'1/4'}</span></div></section>
+   } meters={<Meters store={meterStore.current}/>} timeline={<>
+  <TransportToolbar playing={playing} loop={loop} canPlay={p.events.length>0} tool={tool} snap={snap} crossfades={crossfades} ripple={ripple} lockEnvelopes={lockEnvelopes} ignoreGrouping={ignoreGrouping} quantize={quantizeFrames} hasLoopRegion={Boolean(p.loopRegion)} recordNote={recordNote} toolMenuOpen={toolMenuOpen} onToggleToolMenu={setToolMenuOpen} onRecord={openRecorder} onToggleLoop={toggleLoop} onPlayFromStart={playFromStart} onPlay={()=>void beginPlayback()} onPause={pause} onStop={stopPlayback} onStart={()=>seek(0)} onEnd={()=>seek(endTime(p))} onPreviousFrame={()=>stepFrame(-1)} onNextFrame={()=>stepFrame(1)} onTool={chooseTool} onToggleSnap={()=>setSnap(!snap)} onToggleCrossfades={toggleCrossfades} onRipple={setRipple} onToggleLockEnvelopes={toggleLockEnvelopes} onToggleIgnoreGrouping={toggleIgnoreGrouping} onToggleQuantize={toggleQuantizeFrames} onAddMarker={marker} onAddRegion={addRegion}>
+    <div className="goto-timecode"><label className="field"><span>Ir a</span><input aria-label="Ir a timecode" placeholder={tc(0)} value={gotoText} onChange={e=>setGotoText(e.target.value)} onKeyDown={e=>{if(e.key!=='Enter')return;e.preventDefault();const value=parseTimecode(gotoText,p.fps);if(value===null){setStatus(`No se entiende «${gotoText}». Prueba con HH:MM:SS:FF, HH:MM:SS;FF o segundos (por ejemplo 12.5).`);return;}seek(quantize(value,p.fps));setStatus(`Cursor en ${tc(value)}.`);setGotoText('');}}/></label></div>
+  </TransportToolbar>
+   <section className="timeline-section" aria-label="Línea de tiempo" onDragOver={e=>dragOverTimeline(e,null)} onDragLeave={()=>setDropLane(null)} onDrop={e=>dropOnTimeline(e,null)}><div className="timeline-side"><div className="big-timecode" title="Posición del cursor en la línea de tiempo" ref={timecodeRef}>{tc(cursorRef.current)}</div><div className="track-header-scroll" id="track-headers">{p.tracks.map((track,i)=><div key={track.id} className={`track-header ${track.kind} ${trackId===track.id?'selected':''} ${trackDropIndex===i?'drop-target':''}`} data-track={track.id} data-track-color={resolveTrackColor(track,p.tracks,p.events)} data-tight={track.height<76} data-compact={track.height<=32} style={{height:track.height}} onPointerDown={ev=>{if(trackIdRef.current!==track.id){setStatus(`Pista «${track.name}» seleccionada · arrastra para moverla de sitio, clic derecho o Supr para eliminarla.`);}trackIdRef.current=track.id;setTrackId(track.id);setSelected([]);dragTrackOrder(ev,track.id);}}><div className="track-label">{track.kind==='video'&&<button className="track-menu-button" aria-label={`Menú de pista ${track.name}`} onPointerDown={e=>e.stopPropagation()} onClick={e=>openContextMenu(e,videoTrackMenu(track.id),track.name)}>☰</button>}<span>{track.parentId?'↳ ':''}{i+1}</span>{track.kind==='video'?<Film size={14}/>:<Music size={14}/>}<button title={`Propiedades de ${track.name}`} onClick={()=>{setTrackId(track.id);setDialog('track');}}>{track.name}</button><span className="grow"/><button aria-pressed={track.mute} className={track.mute?'lit-mute':''} title="Silenciar pista" aria-label={`Silenciar ${track.name}`} onClick={()=>edit(d=>{d.tracks.find(t=>t.id===track.id)!.mute=!track.mute;})}>M</button><button aria-pressed={track.solo} className={track.solo?'lit-solo':''} title="Solo" aria-label={`Solo ${track.name}`} onClick={()=>edit(d=>{d.tracks.find(t=>t.id===track.id)!.solo=!track.solo;})}>S</button></div><div className="track-level"><span>{track.kind==='audio'?'Volumen':'Nivel'}</span><Range label={`Nivel ${track.name}`} value={track.kind==='audio'?track.gain:trackPose(track,cursor).opacity} max={track.kind==='audio'?2:1} onChange={v=>setTrackLevel(track.id,v)}/><small>{Math.round((track.kind==='audio'?track.gain:trackPose(track,cursor).opacity)*100)} %</small></div>{track.kind==='video'&&<div className="track-video-buttons" onPointerDown={e=>e.stopPropagation()}>
+ {(track.visibleButtons??DEFAULT_TRACK_BUTTONS).map(kind=><button key={kind} title={TRACK_BUTTONS.find(b=>b[0]===kind)![1]} aria-label={`${TRACK_BUTTONS.find(b=>b[0]===kind)![1]} · ${track.name}`} className={kind==='blur'&&track.bypassMotionBlur||kind==='automation'&&track.showAutomation?'active':''} onClick={e=>{
+  if(kind==='composite'){openContextMenu(e,videoTrackMenu(track.id).find(item=>item.label==='Modo de composición')?.items??[],'Modo de composición');return;}
+  if(kind==='blur'||kind==='automation'){edit(d=>{const t=d.tracks.find(t=>t.id===track.id)!;if(kind==='blur')t.bypassMotionBlur=!t.bypassMotionBlur;else{t.showAutomation=!t.showAutomation;if(t.showAutomation)t.height=Math.max(120,t.height);}});return;}
+  setTrackId(track.id);setSelected([]);setDialog(kind==='motion'?'trackmotion':'trackeffects');
+ }}>{({motion:'↔',effects:'ƒx',composite:'◧',automation:'◆',blur:'≋'})[kind]}</button>)}
+ </div>}
+ {track.kind==='video'&&track.showAutomation&&<div className="track-automation-controls" onPointerDown={e=>e.stopPropagation()}>
+ <span>{track.automationMode==='off'?'Automatización desactivada':'Leer / editar en cursor'} · {track.keys?.length??0} claves</span>
+ <button title="Añadir clave de movimiento y nivel en el cursor" onClick={()=>edit(d=>{const t=d.tracks.find(t=>t.id===track.id)!,at=quantize(cursorRef.current,d.fps);t.keys=upsertKey(t.keys??[],at,{...trackPose(t,at),time:at});})}>+◆</button>
+ <button title="Quitar clave del cursor" onClick={()=>edit(d=>{const t=d.tracks.find(t=>t.id===track.id)!;t.keys=(t.keys??[]).filter(k=>Math.abs(k.time-cursorRef.current)>frameTicks(d.fps)/2);})}>−◆</button>
+ <label>Desenfoque <input aria-label={`Desenfoque de movimiento de ${track.name}`} type="number" min="0" max="1" step=".1" value={track.motionBlurFrames??0} onChange={e=>{const value=Number(e.target.value);if(Number.isFinite(value))edit(d=>{d.tracks.find(t=>t.id===track.id)!.motionBlurFrames=Math.max(0,Math.min(1,value));});}}/></label>
+ </div>}
+ {track.kind==='audio'&&<div className="pan-label">Panoramización: {track.pan===0?'Centro':track.pan.toFixed(2)}</div>}<div className="track-resize" onPointerDown={e=>resizeTrack(e,track.id)}/></div>)}</div><div className="add-track"><button onClick={()=>edit(d=>d.tracks.unshift(newTrack('video')))}><Plus size={12}/> Video</button><button onClick={()=>edit(d=>d.tracks.push(newTrack('audio')))}><Plus size={12}/> Audio</button></div></div>
+   <div className="timeline-viewport"><div className="timeline-scroll" ref={bindTimeline} onScroll={e=>{const headers=e.currentTarget.ownerDocument.getElementById('track-headers');if(headers)headers.scrollTop=e.currentTarget.scrollTop;}}>{/* La herramienta activa decide qué hace el clic sobre el contenido: rectángulo, zoom o lo de siempre. */}<div className={`timeline-content ${fitTimeline?'fit-project':''} ${tool==='selection'?'tool-selection':''} ${tool==='zoom'?'tool-zoom':''} ${tool==='envelope'&&envelopeMode!=='off'?'tool-envelope':''}`} style={{width:timelineWidth,minHeight:'100%'}} onPointerDown={tool==='selection'?marquesina:tool==='zoom'?zoomPointer:undefined} onDragOver={e=>dragOverTimeline(e,null)} onDragLeave={()=>setDropLane(null)} onDrop={e=>dropOnTimeline(e,null)}><div className="ruler" onPointerDown={rulerPointer} title="Clic: cursor · arrastrar: tramo de renderizado · Ctrl/Comando y arrastrar: región de bucle">{Array.from({length:Math.ceil(length/tickStep)+1},(_,i)=><span key={i} className="ruler-tick" style={{left:i*tickStep*zoom}}>{tcShort(ticks(i*tickStep))}</span>)}{p.markers.map(m=><button className="marker" key={m.id} style={{left:seconds(m.time)*zoom}} title={`${m.name} · arrastra con imán (F8) · doble clic para cambiar nombre · clic derecho: opciones`} onPointerDown={e=>dragMarker(e,m.id)} onClick={e=>{if(e.detail===0)seek(m.time,true);}} onDoubleClick={e=>{e.preventDefault();e.stopPropagation();renameMarker(m.id);}} onContextMenu={e=>openContextMenu(e,[{label:'Cambiar nombre del marcador',onSelect:()=>renameMarker(m.id)},{label:'Eliminar marcador',onSelect:()=>edit(d=>{d.markers=d.markers.filter(x=>x.id!==m.id);})}],m.name)}><Flag size={12}/>{m.name}</button>)}{p.region&&<div className="region" title={`Tramo ${tc(p.region.start)} → ${tc(p.region.end)} · arrastra los bordes para ajustarlo · doble clic para quitarlo`} onPointerDown={e=>e.stopPropagation()} onDoubleClick={()=>clearRange()} onContextMenu={e=>{e.preventDefault();clearRange();}} style={{left:seconds(p.region.start)*zoom,width:Math.max(2,seconds(p.region.end-p.region.start)*zoom)}}><span>{seconds(p.region.end-p.region.start).toFixed(2)} s</span><i className="region-handle start" onPointerDown={e=>dragRegion(e,'start')} title="Ajustar el inicio del tramo"/><i className="region-handle end" onPointerDown={e=>dragRegion(e,'end')} title="Ajustar el fin del tramo"/></div>}{p.loopRegion&&<div className={`loop-region ${loop?'active':''}`} title={`Región de bucle ${tc(p.loopRegion.start)} → ${tc(p.loopRegion.end)} · doble clic para quitarla · Mayús+B activa o desactiva la repetición`} onPointerDown={e=>e.stopPropagation()} onDoubleClick={()=>clearLoop()} onContextMenu={e=>{e.preventDefault();clearLoop();}} style={{left:seconds(p.loopRegion.start)*zoom,width:Math.max(2,seconds(p.loopRegion.end-p.loopRegion.start)*zoom)}}><span>{seconds(p.loopRegion.end-p.loopRegion.start).toFixed(2)} s</span><i className="loop-handle start" onPointerDown={e=>dragLoopRegion(e,'start')} title="Ajustar el inicio del bucle"/><i className="loop-handle end" onPointerDown={e=>dragLoopRegion(e,'end')} title="Ajustar el fin del bucle"/></div>}</div>
+    {p.tracks.map(track=><div key={track.id} className={`track-lane ${track.kind} ${trackId===track.id?'selected':''} ${dropLane===track.id?'drop-target':''}`} data-track={track.id} data-track-color={resolveTrackColor(track,p.tracks,p.events)} data-compact={track.height<=32} style={{height:track.height,backgroundSize:`${tickStep*zoom}px 100%`}} onPointerDownCapture={playheadGrab} onPointerDown={e=>{if(e.target!==e.currentTarget)return;setTrackId(null);setSelected([]);beginRegionDrag(e,e.currentTarget.getBoundingClientRect());}} onDragOver={e=>dragOverTimeline(e,track.id)} onDragLeave={e=>{if(!(e.relatedTarget instanceof Node)||!e.currentTarget.contains(e.relatedTarget))clearEffectDrop();}} onDrop={e=>dropOnTimeline(e,track.id)}>{track.kind==='video'&&transitionJunctions(p.events.filter(e=>e.trackId===track.id),p.fps).map(({previous,next})=><button key={`${previous.id}:${next.id}`} className={`transition-junction ${next.transition?'has-transition':''} ${junctionTarget===next.id?'selected-junction':''}`} aria-pressed={junctionTarget===next.id} style={{left:seconds(next.start)*zoom,...(junctionTarget===next.id?{background:'#246fa8',borderColor:'#8dcaff',color:'#fff'}:{})}} aria-label={`Transición entre ${previous.name} y ${next.name}`} title={next.transition?`${TRANSITION_LABEL[next.transition]} · clic para cambiar o quitar`:'Agregar transición: clic o arrastra aquí'} onPointerDown={e=>e.stopPropagation()} onClick={()=>{setJunctionTarget(next.id);setSelected([next.id]);setTab('transitions');}} onContextMenu={ev=>openContextMenu(ev,[{label:'Quitar transición',disabled:!next.transition||!!next.locked,onSelect:()=>{const current=pRef.current?.events.find(e=>e.id===next.id);if(!current?.transition||current.locked)return;edit(d=>{const clip=d.events.find(e=>e.id===next.id);if(clip&&!clip.locked){clip.transition=undefined;clip.fadeIn=0;}});setJunctionTarget(null);setStatus('Transición eliminada. Puedes recuperarla con Deshacer.');}}],'Transición entre clips')} onDragOver={e=>{if(e.dataTransfer.types.includes(TRANSITION_DRAG)){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';e.currentTarget.classList.add('drop-active');}}} onDragLeave={e=>e.currentTarget.classList.remove('drop-active')} onDrop={e=>{if(!e.dataTransfer.types.includes(TRANSITION_DRAG))return;e.preventDefault();e.stopPropagation();e.currentTarget.classList.remove('drop-active');const kind=e.dataTransfer.getData(TRANSITION_DRAG) as TransitionKind;if(TRANSITION_KINDS.includes(kind)){applyTransition(kind,{eventId:next.id,edge:'in',fade:Math.min(ticks(.5),next.duration/2),junction:true});setDropLane(null);}}}>+</button>)}{track.kind==='audio'&&envelopeMode!=='off'&&<EnvelopeLane track={track} mode={envelopeMode} zoom={zoom} height={track.height} onStart={beginEnvelope} onPlayheadPress={playheadPress} onUpdate={(points:AudioPoint[])=>updateEnvelope(track.id,envelopeMode==='volume'?{volumeCurve:points}:{panCurve:points})} onCommit={commitEnvelope}/>}
+     {p.events.filter(e=>e.trackId===track.id).map(e=>{const m=mediaById.get(e.mediaId??'');return <TimelineEventRow key={e.id} event={e} media={m} crossfadeIn={crossfadeOverlaps.get(e.id)??0} waveSource={waveformSource(library.current.items.get(e.mediaId??"")?.pcm)} zoom={zoom} trackKind={track.kind} eventColor={resolveEventColor(e,track,p.tracks)} selected={selectedSet.has(e.id)} groupMember={!selectedSet.has(e.id)&&highlighted.has(e.id)} locked={lockedSet.has(e.id)} rendering={rendering} label={`${e.name}, ${tc(e.start)}`} actions={timelineActions.current}/>;})}
+    </div>)}{p.region&&(['start','end'] as const).map(edge=><div key={edge} className={`timeline-render-line ${edge}`} data-render-edge={edge} style={{left:seconds(p.region![edge])*zoom}} aria-hidden="true"/>)}{p.markers.map(m=><div key={m.id} className="timeline-marker-line" data-marker-id={m.id} style={{left:seconds(m.time)*zoom}} aria-hidden="true"/>)}<div ref={playheadRef} aria-label="Aguja de edición" className={`playhead ${draggingPlayhead?'dragging':''}`} style={{left:seconds(cursorRef.current)*zoom}} onPointerDown={dragPlayhead} title="Arrastra la aguja para moverla manteniendo el clic: su cabeza, la franja de abajo de la regla, la propia aguja en la regla o la línea sobre los carriles (a menos de unos píxeles de ella)"><i/></div>{playing&&<div ref={playbackHeadRef} className="playback-head" aria-label="Aguja de reproducción" style={{left:seconds(playbackPosition.current)*zoom}}><i/></div>}{marquee&&<div className="marquee-box" style={{left:marquee.left,top:marquee.top,width:marquee.width,height:marquee.height}}/>}</div></div>
+   <TimelineScrollbar target={timeline} width={timelineWidth}/></div>
+  </section>
+  <div className="bottom-toolbar" role="toolbar" aria-label="Controles de la línea de tiempo"><div className="transport"><Tool label="Ir al inicio" onClick={()=>seek(0)}><SkipBack/></Tool><Tool label="Reproducir / detener (Espacio)" onClick={transport}>{playing?<Pause/>:<Play/>}</Tool><Tool label="Pausa (Enter)" onClick={pause}><Pause/></Tool><Tool label="Detener" onClick={()=>seek(startPosition.current)}><Square/></Tool><Tool label="Ir al final" onClick={()=>seek(endTime(p))}><SkipForward/></Tool><Tool label={`Bucle de reproducción (${shortcutLabel('loop')})`} onClick={toggleLoop} active={loop}><Repeat2/></Tool></div><span className="separator"/><Tool label="Dividir (S)" onClick={doSplit}><Scissors/></Tool><Tool label="Eliminar seleccionados" onClick={()=>{edit(d=>removeEvents(d,selected,ripple));setSelected([]);}} disabled={!selected.length}><Trash2/></Tool><Tool label="Ajuste magnético" onClick={()=>setSnap(!snap)} active={snap}><Magnet/></Tool><Tool label="Añadir marcador (M)" onClick={marker}><Flag/></Tool><span className="ripple-label" title="Desplaza los clips posteriores al insertar o eliminar">Rizo</span><Choice label="Modo ripple" value={ripple} onChange={v=>setRipple(v as Ripple)} items={[["off","Desactivado"],["track","Pistas afectadas"],["all","Todas + marcadores"]]}/><span className="ripple-label">Envolvente:</span><span className="button-row">{[['off','Ninguna'],['volume','Volumen'],['pan','Panorámica']].map(([value,label])=><button key={value} className={envelopeMode===value?'active':''} aria-pressed={envelopeMode===value} title={`Mostrar la envolvente de ${label.toLowerCase()} en las pistas de audio`} onClick={()=>setEnvelopeMode(value as EnvelopeMode)}>{label}</button>)}</span><button className="range-button wide" title="Abrir el mezclador" onClick={()=>setDialog('mixer')}>Mezclador</button><span className="range-group" title="Tramo que se puede renderizar por separado"><span className="range-label">Tramo</span><button className="range-button render-snap" aria-label="Imán del tramo de renderizado" aria-pressed={snap} title="Ajustar tramo a clips, cursor y marcadores (F8)" onClick={()=>setSnap(v=>!v)}><Magnet size={12}/></button><button className="range-button" title="Marcar el inicio del tramo en el cursor" aria-label="Marcar inicio del tramo" onClick={markRangeStart}>[</button><button className="range-button" title="Marcar el fin del tramo en el cursor" aria-label="Marcar fin del tramo" onClick={markRangeEnd}>]</button><span className="range-value">{p.region?`${tc(p.region.start)} — ${tc(p.region.end)}`:'arrastra sobre la regla'}</span><button className="range-button wide" title="Ajustar el tramo al conjunto de eventos seleccionados" onClick={rangeFromSelection} disabled={!selected.length}>Desde selección</button><button className="range-button wide" title="Quitar el tramo" onClick={clearRange} disabled={!p.region}>Quitar</button></span><span className="range-group loop-group" title="Región de bucle: la parte que se repite al reproducir. Es independiente del tramo de renderizado."><span className="range-label">Bucle</span><button className="range-button" title="Marcar el inicio del bucle en el cursor (L)" aria-label="Marcar inicio del bucle" onClick={markLoopStart}>Inicio</button><button className="range-button" title="Marcar el fin del bucle en el cursor (Mayús+L)" aria-label="Marcar fin del bucle" onClick={markLoopEnd}>Fin</button><span className="range-value">{p.loopRegion?`${tc(p.loopRegion.start)} → ${tc(p.loopRegion.end)}`:'Ctrl/Comando y arrastrar'}</span><button className="range-button wide" title="Copiar el tramo de renderizado a la región de bucle (menú Insertar)" aria-label="Copiar el tramo al bucle" onClick={loopFromRegion} disabled={!p.region}>Desde tramo</button><button className={`range-button wide ${loop?'loop-live':''}`} title="Activar o desactivar la repetición (Mayús+B)" aria-pressed={loop} aria-label="Activar el bucle" onClick={toggleLoop}>{loop?'Repitiendo':'Repetir'}</button><button className="range-button wide" title="Quitar la región de bucle (Mayús+U)" aria-label="Quitar el bucle" onClick={clearLoop} disabled={!p.loopRegion}>Quitar</button></span><span className="grow"/><div className="workspace-zoom"><Tool label="Alejar" onClick={()=>zoomAt(1/1.3)}><ZoomOut/></Tool><Range label="Zoom horizontal" value={zoom} min={minimumTimelineZoom(timelineSpan,timelineViewport)} max={400} step={minimumTimelineZoom(timelineSpan,timelineViewport)/100} onChange={zoomTo}/><Tool label="Acercar" onClick={()=>zoomAt(1.3)}><ZoomIn/></Tool><Tool label="Ayuda" onClick={()=>setDialog('help')}><HelpCircle/></Tool></div></div>
+   </>}>
      <TabsContent value="media" className="media-content"><aside className="media-tree">{mediaCategories.map(([v,label,Icon])=><button key={v} aria-pressed={filter===v} className={filter===v?'selected':''} onClick={()=>setFilter(v)}><Icon size={15}/>{label}</button>)}{filter==='missing'&&<button className="media-retry" title="Vuelve a importar los medios que tengan copia guardada en este equipo, sin pedirte los archivos" onClick={()=>void restoreMissingMedia()}>Reintentar copias guardadas</button>}</aside><div className="media-grid" tabIndex={0} aria-label="Medios de proyecto">{visibleMedia.map(m=><button key={m.id} className={`media-item ${mediaSelected===m.id?'selected':''} ${!restoringMedia&&!library.current.items.has(m.id)&&m.kind!=='subtitle'?'missing':''}`} data-media-id={m.id} onClick={()=>setMediaSelected(m.id)} onDoubleClick={()=>insertMedia(m)} draggable onDragStart={e=>e.dataTransfer.setData('application/corte15-media',m.id)} title={`${m.name}\n${m.kind==='subtitle'?'Subtítulos · doble clic para llevarlos a la línea de tiempo':m.mime}\n${m.kind==='subtitle'?`${m.text?.split('\n\n').length??0} líneas`:`${m.width}×${m.height} · ${seconds(m.duration).toFixed(2)} s`}${m.sourcePath?`\nOrigen: ${m.sourcePath}`:''}`}><div className="thumb">{m.kind==='subtitle'?<Type size={36}/>:m.thumbnail?<img src={m.thumbnail} alt=""/>:m.kind==='video'?<Film size={36}/>:m.kind==='image'?<Palette size={36}/>:<Music size={36}/>}<small>{tc(m.duration)}</small></div><span>{m.name}</span>{!library.current.items.has(m.id)&&m.kind!=='subtitle'&&<em>{restoringMedia?'Cargando…':'Revincular'}</em>}{m.kind==='subtitle'&&<em className="subtitle-badge">{m.textTemplate?'Texto generado':'Subtítulos'}</em>}</button>)}{!p.media.length?<div className="empty-library"><Import size={26} aria-hidden="true"/><p>Arrastra tus archivos aquí</p><small>Vídeo, audio, imágenes o subtítulos</small><button onClick={()=>{setFilter('all');setSearch('');fileInput.current?.click();}}><Plus size={15}/>Importar medios</button></div>:!visibleMedia.length&&<div className="empty-library"><Search size={22}/><p>{filter==='missing'&&!search?'No faltan archivos':'No hay medios que coincidan'}</p><button onClick={()=>{setFilter('all');setSearch('');}}>Mostrar todos los medios</button></div>}</div></TabsContent>
      <TabsContent value="explorer" className="catalog"><h3>Explorador local</h3><p>El navegador permite acceder a los archivos que selecciones.</p><button onClick={()=>fileInput.current?.click()}>Seleccionar archivos→</button><p>También puedes arrastrar archivos desde el explorador de tu sistema.</p></TabsContent>
      <TabsContent value="transitions" className="catalog"><h3>Transiciones</h3><div className="transition-targets" role="group" aria-label="Destino de la transición"><button aria-pressed={!junctionTarget} onClick={()=>setJunctionTarget(null)}>Afectar a la entrada del vídeo</button><button aria-pressed={!!junctionTarget} onClick={chooseTransitionJunction}>Afectar a &lt;+&gt; (línea del tiempo)</button></div>{junctionTarget&&<div className="junction-settings"><strong>Transición en el corte seleccionado</strong><label> Duración (s) <input type="number" min="0.05" max="5" step="0.05" value={junctionSeconds} onChange={e=>{const n=Number(e.target.value);if(Number.isFinite(n))setJunctionSeconds(Math.max(.05,Math.min(5,n)));}}/></label><button onClick={()=>{edit(d=>{const e=d.events.find(e=>e.id===junctionTarget);if(e&&!e.locked){e.transition=undefined;e.fadeIn=0;}});setJunctionTarget(null);}}>Quitar transición</button><button onClick={()=>setJunctionTarget(null)}>Salir del corte</button><small>Elige un efecto. Mantiene el último fotograma saliente durante la entrada; no desplaza el audio.</small></div>}{['Premium',...TRANSITION_GROUPS.filter(g=>g!=='Premium')].map(group=><div key={group}><h4>{group}</h4><div className="preset-list">{TRANSITION_KINDS.filter(kind=>TRANSITION_GROUP[kind]===group).map(kind=><button key={kind} draggable title={`${TRANSITION_NOTE[kind]??''}\nArrástrala sobre un clip: su mitad izquierda la pone de entrada y su mitad derecha, en el corte con el siguiente o como salida.`} onDragStart={e=>{e.dataTransfer.setData(TRANSITION_DRAG,kind);e.dataTransfer.effectAllowed='copy';}} onClick={()=>applyTransition(kind)}><PresetPreview kind="transition" id={kind}/><span>{TRANSITION_LABEL[kind]}</span></button>)}</div></div>)}<p>{selectedEvent&&selectedEvent.kind!=='audio'?`Clic: se aplica a «${selectedEvent.name}» como su entrada y dura lo que su fundido de entrada (${seconds(selectedEvent.fadeIn).toFixed(2)} s). Arrastre: suéltala sobre la mitad izquierda de un clip para su entrada, o sobre la mitad derecha para el corte con el siguiente (o su salida si no hay ninguno).`:'Arrastra una transición sobre un clip de la línea de tiempo, o selecciona un evento de vídeo, imagen, texto o color para aplicarla con un clic.'}</p><button disabled={!selectedEvent} onClick={()=>edit(d=>{const e=d.events.find(x=>x.id===selected[0]);if(e){e.fadeIn=Math.min(ticks(1),e.duration/2);e.fadeOut=Math.min(ticks(1),e.duration/2);}})}>Aplicar entrada y salida de 1 s (fundido cruzado)</button></TabsContent>
@@ -2400,49 +2586,7 @@ useEffect(()=>{
      </TabsContent>
      <TabsContent value="effects" className="catalog"><h3>Efectos de video</h3><div className="preset-list">{EFFECT_KINDS.map(kind=><button key={kind} draggable title={`${EFFECT_DESCRIPTION[kind]} · Arrastra sobre un clip para aplicar.`} onDragStart={e=>{e.dataTransfer.setData(EFFECT_DRAG,kind);e.dataTransfer.effectAllowed='copy';}} onDragEnd={clearEffectDrop} onClick={()=>applyEffectToSelected(kind)}><PresetPreview kind="effect" id={kind}/><span>{EFFECT_LABEL[kind]}</span></button>)}</div><p>{selectedEvent&&selectedEvent.kind!=='audio'?`Se añaden al evento «${selectedEvent.name}»; se ordenan y se ajustan en su ventana de efectos.`:'Arrastra un efecto sobre un clip de vídeo, imagen, texto o color; también puedes seleccionar un clip y hacer clic en el efecto.'}</p></TabsContent>
      <TabsContent value="generators" className="catalog"><div className="preset-list"><button draggable onDragStart={e=>{e.dataTransfer.setData(GENERATOR_DRAG,'adjustment');e.dataTransfer.effectAllowed='copy';}} onDragEnd={()=>setDropLane(null)} onClick={addAdjustmentLayer} title="Afecta a las pistas inferiores durante su duración. Añade efectos o usa Panoramización y recorte."><span style={{fontSize:32,color:"#8ed8ff"}}>ƒx</span><span>Capa de efectos</span></button><button draggable onDragStart={e=>{e.dataTransfer.setData(GENERATOR_DRAG,'text');e.dataTransfer.effectAllowed='copy';}} onDragEnd={()=>setDropLane(null)} onClick={()=>generator('text')}><PresetPreview kind="text" id="tiktok-clasico"/><span>Títulos y texto</span></button>{GENERATOR_ITEMS.map(([kind,label])=><button key={kind} draggable onDragStart={e=>{e.dataTransfer.setData(GENERATOR_DRAG,kind);e.dataTransfer.effectAllowed='copy';}} onDragEnd={()=>setDropLane(null)} onClick={()=>addGenerator(kind as GeneratorKind)}><PresetPreview kind="generator" id={kind}/><span>{label}</span></button>)}</div></TabsContent>
-     <div className="media-meta">{selectedMedia?`${selectedMedia.name} · ${selectedMedia.width?`${selectedMedia.width} × ${selectedMedia.height} · `:''}${selectedMedia.mime}`:'Selecciona o importa un medio para ver sus propiedades.'}</div>
-     <TabsList className="panel-tabs">
-      {[
-       ['transitions','Transiciones','Trans.'],['generators','Generadores de medios','Generar'],
-       ['effects','Efectos de video','Efectos'],['audio-presets','Presets de audio','Audio'],
-       ['animations','Animaciones','Animar'],['explorer','Explorador','Explorar'],['media','Medios de proyecto','Medios'],
-      ].map(([v,label,short])=><TabsTrigger key={v} value={v} aria-label={label} title={label}>
-       <span className="tab-full">{label}</span><span className="tab-short">{short}</span>
-      </TabsTrigger>)}
-     </TabsList>
-    </Tabs>
-   </section><div className="splitter vertical" onPointerDown={e=>resize(e,'left')}/>
-   <section className="preview-panel"><div className="panel-toolbar"><Tool label={`Propiedades del proyecto (${shortcutLabel('properties')})`} onClick={()=>setDialog('project')}><Settings/></Tool><span className="preview-panel-name">Vista previa de video</span><span className="grow"/>
- <button type="button" className="guide-toggle" aria-label="Guías e imán" aria-pressed={previewGuides}
-   title={(previewGuides?'Desactivar':'Activar')+' guías e imán. Mantén Ctrl al arrastrar para mover libremente.'}
-   onClick={togglePreviewGuides}><Grid3x3 size={14}/><span>Guías</span></button><span className="preview-zoom" role="group" aria-label="Zoom de la vista previa"><Tool label="Alejar la vista previa" onClick={()=>setPreviewZoom(current=>Math.max(PREVIEW_MIN_ZOOM,Number((current/1.25).toFixed(4))))}><ZoomOut/></Tool><Tool label="Acercar la vista previa" onClick={()=>setPreviewZoom(current=>Math.min(PREVIEW_MAX_ZOOM,Number((current*1.25).toFixed(4))))}><ZoomIn/></Tool><button className="range-button" aria-label="Ajustar la vista previa al panel" title="Ajustar la vista previa al panel (vuelve al 100 %)" onClick={()=>setPreviewZoom(1)}>{Math.round(previewZoom*100)} %</button></span><Choice label="Calidad de vista previa" value={quality} onChange={setQuality} items={[["quarter","Borrador (cuarto)"],["half","Buena (mitad)"],["full","La mejor (total)"]]}/><Tool label="Guardar fotograma como imagen (PNG)" disabled={capturingFrame||rendering||busy} onClick={()=>void captureFrame()}><Camera/></Tool></div><div className="monitor" ref={attachMonitor} data-zoomed={previewZoom>1} data-monitor-width={monitorSize.width} data-monitor-height={monitorSize.height} title="Rueda del ratón: acerca o aleja la vista previa"><div className="monitor-frame" data-fit-width={previewFit.width} data-fit-height={previewFit.height} style={{width:previewFrame.width,height:previewFrame.height}}><canvas ref={canvas} aria-label="Composición del proyecto" style={{aspectRatio:`${p.width}/${p.height}`}}/><PreviewOverlay guides={previewGuides} project={p} event={selectedEvent??null} track={selectedEvent?null:(selectedTrack??null)} pose={selectedEvent?pose(selectedEvent,cursor):(selectedTrack?trackPose(selectedTrack,cursor):NEUTRAL_POSE)} source={selectedEvent?previewSource(selectedEvent):null} onBegin={beginPreviewDrag} onEnd={endPreviewDrag} onPose={updatePreviewPose} onMask={selectedEvent?updatePreviewMask:undefined} onStatus={setStatus} extraSelected={Math.max(0,selected.length-1)}/></div></div><div className="preview-transport"><Tool label={playing?'Pausa':'Reproducir'} onClick={()=>playing?pause():void beginPlayback()}>{playing?<Pause/>:<Play/>}</Tool><Tool label="Detener" onClick={()=>{pause();seek(startPosition.current);}}><Square/></Tool><Tool label="Fotograma anterior" onClick={()=>seek(quantize(cursor-frameTicks(p.fps),p.fps))}><StepBack/></Tool><Tool label="Fotograma siguiente" onClick={()=>seek(quantize(cursor+frameTicks(p.fps),p.fps))}><StepForward/></Tool><span>{tc(cursor)}</span><label title="Solo afecta a la previsualización; no cambia los clips ni la exportación">Velocidad <select aria-label="Velocidad de reproducción" value={previewSpeed} onChange={e=>{const rate=Number(e.target.value);audio.current.setRate(rate);setPreviewSpeed(rate);}}>{PREVIEW_SPEEDS.map(rate=><option key={rate} value={rate}>{rate}×</option>)}</select></label></div><div className="preview-meta"><span>Proyecto: {p.width}×{p.height}, {(p.fps.num/p.fps.den).toFixed(3)}p<br/>Audio: {p.sampleRate} Hz · estéreo</span><span>Fotograma: {Math.floor(cursor/frameTicks(p.fps))}<br/>Vista: {quality==='full'?'total':quality==='half'?'1/2':'1/4'}</span></div></section>
-   <div className="splitter vertical meters-splitter" role="separator" aria-label="Ajustar el ancho de los medidores" title="Arrastra para ensanchar o estrechar los medidores" onPointerDown={e=>resize(e,'meters')}/>
-   <Meters store={meterStore.current} width={metersWidth}/>
-  </div><div className="splitter horizontal" onPointerDown={e=>resize(e,'upper')}/>
-  <TransportToolbar playing={playing} loop={loop} canPlay={p.events.length>0} tool={tool} snap={snap} crossfades={crossfades} ripple={ripple} lockEnvelopes={lockEnvelopes} ignoreGrouping={ignoreGrouping} quantize={quantizeFrames} hasLoopRegion={Boolean(p.loopRegion)} recordNote={recordNote} toolMenuOpen={toolMenuOpen} onToggleToolMenu={setToolMenuOpen} onRecord={openRecorder} onToggleLoop={toggleLoop} onPlayFromStart={playFromStart} onPlay={()=>void beginPlayback()} onPause={pause} onStop={stopPlayback} onStart={()=>seek(0)} onEnd={()=>seek(endTime(p))} onPreviousFrame={()=>stepFrame(-1)} onNextFrame={()=>stepFrame(1)} onTool={chooseTool} onToggleSnap={()=>setSnap(!snap)} onToggleCrossfades={toggleCrossfades} onRipple={setRipple} onToggleLockEnvelopes={toggleLockEnvelopes} onToggleIgnoreGrouping={toggleIgnoreGrouping} onToggleQuantize={toggleQuantizeFrames} onAddMarker={marker} onAddRegion={addRegion}>
-    <div className="goto-timecode"><label className="field"><span>Ir a</span><input aria-label="Ir a timecode" placeholder={tc(0)} value={gotoText} onChange={e=>setGotoText(e.target.value)} onKeyDown={e=>{if(e.key!=='Enter')return;e.preventDefault();const value=parseTimecode(gotoText,p.fps);if(value===null){setStatus(`No se entiende «${gotoText}». Prueba con HH:MM:SS:FF, HH:MM:SS;FF o segundos (por ejemplo 12.5).`);return;}seek(quantize(value,p.fps));setStatus(`Cursor en ${tc(value)}.`);setGotoText('');}}/></label></div>
-  </TransportToolbar>
-   <section className="timeline-section" aria-label="Línea de tiempo" onDragOver={e=>dragOverTimeline(e,null)} onDragLeave={()=>setDropLane(null)} onDrop={e=>dropOnTimeline(e,null)}><div className="timeline-side"><div className="big-timecode" title="Posición del cursor en la línea de tiempo" ref={timecodeRef}>{tc(cursorRef.current)}</div><div className="track-header-scroll" id="track-headers">{p.tracks.map((track,i)=><div key={track.id} className={`track-header ${track.kind} ${trackId===track.id?'selected':''} ${trackDropIndex===i?'drop-target':''}`} data-track={track.id} data-tight={track.height<76} data-compact={track.height<=32} style={{height:track.height}} onPointerDown={ev=>{if(trackIdRef.current!==track.id){setStatus(`Pista «${track.name}» seleccionada · arrastra para moverla de sitio, clic derecho o Supr para eliminarla.`);}trackIdRef.current=track.id;setTrackId(track.id);setSelected([]);dragTrackOrder(ev,track.id);}}><div className="track-label">{track.kind==='video'&&<button className="track-menu-button" aria-label={`Menú de pista ${track.name}`} onPointerDown={e=>e.stopPropagation()} onClick={e=>openContextMenu(e,videoTrackMenu(track.id),track.name)}>☰</button>}<span>{track.parentId?'↳ ':''}{i+1}</span>{track.kind==='video'?<Film size={14}/>:<Music size={14}/>}<button title={`Propiedades de ${track.name}`} onClick={()=>{setTrackId(track.id);setDialog('track');}}>{track.name}</button><span className="grow"/><button aria-pressed={track.mute} className={track.mute?'lit-mute':''} title="Silenciar pista" aria-label={`Silenciar ${track.name}`} onClick={()=>edit(d=>{d.tracks.find(t=>t.id===track.id)!.mute=!track.mute;})}>M</button><button aria-pressed={track.solo} className={track.solo?'lit-solo':''} title="Solo" aria-label={`Solo ${track.name}`} onClick={()=>edit(d=>{d.tracks.find(t=>t.id===track.id)!.solo=!track.solo;})}>S</button></div><div className="track-level"><span>{track.kind==='audio'?'Volumen':'Nivel'}</span><Range label={`Nivel ${track.name}`} value={track.kind==='audio'?track.gain:trackPose(track,cursor).opacity} max={track.kind==='audio'?2:1} onChange={v=>setTrackLevel(track.id,v)}/><small>{Math.round((track.kind==='audio'?track.gain:trackPose(track,cursor).opacity)*100)} %</small></div>{track.kind==='video'&&<div className="track-video-buttons" onPointerDown={e=>e.stopPropagation()}>
- {(track.visibleButtons??DEFAULT_TRACK_BUTTONS).map(kind=><button key={kind} title={TRACK_BUTTONS.find(b=>b[0]===kind)![1]} aria-label={`${TRACK_BUTTONS.find(b=>b[0]===kind)![1]} · ${track.name}`} className={kind==='blur'&&track.bypassMotionBlur||kind==='automation'&&track.showAutomation?'active':''} onClick={e=>{
-  if(kind==='composite'){openContextMenu(e,videoTrackMenu(track.id).find(item=>item.label==='Modo de composición')?.items??[],'Modo de composición');return;}
-  if(kind==='blur'||kind==='automation'){edit(d=>{const t=d.tracks.find(t=>t.id===track.id)!;if(kind==='blur')t.bypassMotionBlur=!t.bypassMotionBlur;else{t.showAutomation=!t.showAutomation;if(t.showAutomation)t.height=Math.max(120,t.height);}});return;}
-  setTrackId(track.id);setSelected([]);setDialog(kind==='motion'?'trackmotion':'trackeffects');
- }}>{({motion:'↔',effects:'ƒx',composite:'◧',automation:'◆',blur:'≋'})[kind]}</button>)}
- </div>}
- {track.kind==='video'&&track.showAutomation&&<div className="track-automation-controls" onPointerDown={e=>e.stopPropagation()}>
- <span>{track.automationMode==='off'?'Automatización desactivada':'Leer / editar en cursor'} · {track.keys?.length??0} claves</span>
- <button title="Añadir clave de movimiento y nivel en el cursor" onClick={()=>edit(d=>{const t=d.tracks.find(t=>t.id===track.id)!,at=quantize(cursorRef.current,d.fps);t.keys=upsertKey(t.keys??[],at,{...trackPose(t,at),time:at});})}>+◆</button>
- <button title="Quitar clave del cursor" onClick={()=>edit(d=>{const t=d.tracks.find(t=>t.id===track.id)!;t.keys=(t.keys??[]).filter(k=>Math.abs(k.time-cursorRef.current)>frameTicks(d.fps)/2);})}>−◆</button>
- <label>Desenfoque <input aria-label={`Desenfoque de movimiento de ${track.name}`} type="number" min="0" max="1" step=".1" value={track.motionBlurFrames??0} onChange={e=>{const value=Number(e.target.value);if(Number.isFinite(value))edit(d=>{d.tracks.find(t=>t.id===track.id)!.motionBlurFrames=Math.max(0,Math.min(1,value));});}}/></label>
- </div>}
- {track.kind==='audio'&&<div className="pan-label">Panoramización: {track.pan===0?'Centro':track.pan.toFixed(2)}</div>}<div className="track-resize" onPointerDown={e=>resize(e,'track',track.id)}/></div>)}</div><div className="add-track"><button onClick={()=>edit(d=>d.tracks.unshift(newTrack('video')))}><Plus size={12}/> Video</button><button onClick={()=>edit(d=>d.tracks.push(newTrack('audio')))}><Plus size={12}/> Audio</button></div></div>
-   <div className="timeline-viewport"><div className="timeline-scroll" ref={timeline} onScroll={e=>{const headers=document.getElementById('track-headers');if(headers)headers.scrollTop=e.currentTarget.scrollTop;}}>{/* La herramienta activa decide qué hace el clic sobre el contenido: rectángulo, zoom o lo de siempre. */}<div className={`timeline-content ${fitTimeline?'fit-project':''} ${tool==='selection'?'tool-selection':''} ${tool==='zoom'?'tool-zoom':''} ${tool==='envelope'&&envelopeMode!=='off'?'tool-envelope':''}`} style={{width:timelineWidth,minHeight:'100%'}} onPointerDown={tool==='selection'?marquesina:tool==='zoom'?zoomPointer:undefined} onDragOver={e=>dragOverTimeline(e,null)} onDragLeave={()=>setDropLane(null)} onDrop={e=>dropOnTimeline(e,null)}><div className="ruler" onPointerDown={rulerPointer} title="Clic: cursor · arrastrar: tramo de renderizado · Ctrl/Comando y arrastrar: región de bucle">{Array.from({length:Math.ceil(length/tickStep)+1},(_,i)=><span key={i} className="ruler-tick" style={{left:i*tickStep*zoom}}>{tcShort(ticks(i*tickStep))}</span>)}{p.markers.map(m=><button className="marker" key={m.id} style={{left:seconds(m.time)*zoom}} title={`${m.name} · arrastra con imán (F8) · doble clic para cambiar nombre · clic derecho: opciones`} onPointerDown={e=>dragMarker(e,m.id)} onClick={e=>{if(e.detail===0)seek(m.time,true);}} onDoubleClick={e=>{e.preventDefault();e.stopPropagation();renameMarker(m.id);}} onContextMenu={e=>openContextMenu(e,[{label:'Cambiar nombre del marcador',onSelect:()=>renameMarker(m.id)},{label:'Eliminar marcador',onSelect:()=>edit(d=>{d.markers=d.markers.filter(x=>x.id!==m.id);})}],m.name)}><Flag size={12}/>{m.name}</button>)}{p.region&&<div className="region" title={`Tramo ${tc(p.region.start)} → ${tc(p.region.end)} · arrastra los bordes para ajustarlo · doble clic para quitarlo`} onPointerDown={e=>e.stopPropagation()} onDoubleClick={()=>clearRange()} onContextMenu={e=>{e.preventDefault();clearRange();}} style={{left:seconds(p.region.start)*zoom,width:Math.max(2,seconds(p.region.end-p.region.start)*zoom)}}><span>{seconds(p.region.end-p.region.start).toFixed(2)} s</span><i className="region-handle start" onPointerDown={e=>dragRegion(e,'start')} title="Ajustar el inicio del tramo"/><i className="region-handle end" onPointerDown={e=>dragRegion(e,'end')} title="Ajustar el fin del tramo"/></div>}{p.loopRegion&&<div className={`loop-region ${loop?'active':''}`} title={`Región de bucle ${tc(p.loopRegion.start)} → ${tc(p.loopRegion.end)} · doble clic para quitarla · Mayús+B activa o desactiva la repetición`} onPointerDown={e=>e.stopPropagation()} onDoubleClick={()=>clearLoop()} onContextMenu={e=>{e.preventDefault();clearLoop();}} style={{left:seconds(p.loopRegion.start)*zoom,width:Math.max(2,seconds(p.loopRegion.end-p.loopRegion.start)*zoom)}}><span>{seconds(p.loopRegion.end-p.loopRegion.start).toFixed(2)} s</span><i className="loop-handle start" onPointerDown={e=>dragLoopRegion(e,'start')} title="Ajustar el inicio del bucle"/><i className="loop-handle end" onPointerDown={e=>dragLoopRegion(e,'end')} title="Ajustar el fin del bucle"/></div>}</div>
-    {p.tracks.map(track=><div key={track.id} className={`track-lane ${track.kind} ${trackId===track.id?'selected':''} ${dropLane===track.id?'drop-target':''}`} data-track={track.id} data-compact={track.height<=32} style={{height:track.height,backgroundSize:`${tickStep*zoom}px 100%`}} onPointerDownCapture={playheadGrab} onPointerDown={e=>{if(e.target!==e.currentTarget)return;setTrackId(null);setSelected([]);beginRegionDrag(e,e.currentTarget.getBoundingClientRect());}} onDragOver={e=>dragOverTimeline(e,track.id)} onDragLeave={e=>{if(!(e.relatedTarget instanceof Node)||!e.currentTarget.contains(e.relatedTarget))clearEffectDrop();}} onDrop={e=>dropOnTimeline(e,track.id)}>{track.kind==='video'&&transitionJunctions(p.events.filter(e=>e.trackId===track.id),p.fps).map(({previous,next})=><button key={`${previous.id}:${next.id}`} className={`transition-junction ${next.transition?'has-transition':''} ${junctionTarget===next.id?'selected-junction':''}`} aria-pressed={junctionTarget===next.id} style={{left:seconds(next.start)*zoom,...(junctionTarget===next.id?{background:'#246fa8',borderColor:'#8dcaff',color:'#fff'}:{})}} aria-label={`Transición entre ${previous.name} y ${next.name}`} title={next.transition?`${TRANSITION_LABEL[next.transition]} · clic para cambiar o quitar`:'Agregar transición: clic o arrastra aquí'} onPointerDown={e=>e.stopPropagation()} onClick={()=>{setJunctionTarget(next.id);setSelected([next.id]);setTab('transitions');}} onContextMenu={ev=>openContextMenu(ev,[{label:'Quitar transición',disabled:!next.transition||!!next.locked,onSelect:()=>{const current=pRef.current?.events.find(e=>e.id===next.id);if(!current?.transition||current.locked)return;edit(d=>{const clip=d.events.find(e=>e.id===next.id);if(clip&&!clip.locked){clip.transition=undefined;clip.fadeIn=0;}});setJunctionTarget(null);setStatus('Transición eliminada. Puedes recuperarla con Deshacer.');}}],'Transición entre clips')} onDragOver={e=>{if(e.dataTransfer.types.includes(TRANSITION_DRAG)){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';e.currentTarget.classList.add('drop-active');}}} onDragLeave={e=>e.currentTarget.classList.remove('drop-active')} onDrop={e=>{if(!e.dataTransfer.types.includes(TRANSITION_DRAG))return;e.preventDefault();e.stopPropagation();e.currentTarget.classList.remove('drop-active');const kind=e.dataTransfer.getData(TRANSITION_DRAG) as TransitionKind;if(TRANSITION_KINDS.includes(kind)){applyTransition(kind,{eventId:next.id,edge:'in',fade:Math.min(ticks(.5),next.duration/2),junction:true});setDropLane(null);}}}>+</button>)}{track.kind==='audio'&&envelopeMode!=='off'&&<EnvelopeLane track={track} mode={envelopeMode} zoom={zoom} height={track.height} onStart={beginEnvelope} onPlayheadPress={playheadPress} onUpdate={(points:AudioPoint[])=>updateEnvelope(track.id,envelopeMode==='volume'?{volumeCurve:points}:{panCurve:points})} onCommit={commitEnvelope}/>}
-     {p.events.filter(e=>e.trackId===track.id).map(e=>{const m=mediaById.get(e.mediaId??'');return <TimelineEventRow key={e.id} event={e} media={m} crossfadeIn={crossfadeOverlaps.get(e.id)??0} waveSource={waveformSource(library.current.items.get(e.mediaId??"")?.pcm)} zoom={zoom} trackKind={track.kind} selected={selectedSet.has(e.id)} groupMember={!selectedSet.has(e.id)&&highlighted.has(e.id)} locked={lockedSet.has(e.id)} rendering={rendering} label={`${e.name}, ${tc(e.start)}`} actions={timelineActions.current}/>;})}
-    </div>)}{p.region&&(['start','end'] as const).map(edge=><div key={edge} className={`timeline-render-line ${edge}`} data-render-edge={edge} style={{left:seconds(p.region![edge])*zoom}} aria-hidden="true"/>)}{p.markers.map(m=><div key={m.id} className="timeline-marker-line" data-marker-id={m.id} style={{left:seconds(m.time)*zoom}} aria-hidden="true"/>)}<div ref={playheadRef} aria-label="Aguja de edición" className={`playhead ${draggingPlayhead?'dragging':''}`} style={{left:seconds(cursorRef.current)*zoom}} onPointerDown={dragPlayhead} title="Arrastra la aguja para moverla manteniendo el clic: su cabeza, la franja de abajo de la regla, la propia aguja en la regla o la línea sobre los carriles (a menos de unos píxeles de ella)"><i/></div>{playing&&<div ref={playbackHeadRef} className="playback-head" aria-label="Aguja de reproducción" style={{left:seconds(playbackPosition.current)*zoom}}><i/></div>}{marquee&&<div className="marquee-box" style={{left:marquee.left,top:marquee.top,width:marquee.width,height:marquee.height}}/>}</div></div>
-   <TimelineScrollbar target={timeline} width={timelineWidth}/></div>
-  </section>
-  <div className="bottom-toolbar" role="toolbar" aria-label="Controles de la línea de tiempo"><div className="transport"><Tool label="Ir al inicio" onClick={()=>seek(0)}><SkipBack/></Tool><Tool label="Reproducir / detener (Espacio)" onClick={transport}>{playing?<Pause/>:<Play/>}</Tool><Tool label="Pausa (Enter)" onClick={pause}><Pause/></Tool><Tool label="Detener" onClick={()=>seek(startPosition.current)}><Square/></Tool><Tool label="Ir al final" onClick={()=>seek(endTime(p))}><SkipForward/></Tool><Tool label={`Bucle de reproducción (${shortcutLabel('loop')})`} onClick={toggleLoop} active={loop}><Repeat2/></Tool></div><span className="separator"/><Tool label="Dividir (S)" onClick={doSplit}><Scissors/></Tool><Tool label="Eliminar seleccionados" onClick={()=>{edit(d=>removeEvents(d,selected,ripple));setSelected([]);}} disabled={!selected.length}><Trash2/></Tool><Tool label="Ajuste magnético" onClick={()=>setSnap(!snap)} active={snap}><Magnet/></Tool><Tool label="Añadir marcador (M)" onClick={marker}><Flag/></Tool><span className="ripple-label" title="Desplaza los clips posteriores al insertar o eliminar">Rizo</span><Choice label="Modo ripple" value={ripple} onChange={v=>setRipple(v as Ripple)} items={[["off","Desactivado"],["track","Pistas afectadas"],["all","Todas + marcadores"]]}/><span className="ripple-label">Envolvente:</span><span className="button-row">{[['off','Ninguna'],['volume','Volumen'],['pan','Panorámica']].map(([value,label])=><button key={value} className={envelopeMode===value?'active':''} aria-pressed={envelopeMode===value} title={`Mostrar la envolvente de ${label.toLowerCase()} en las pistas de audio`} onClick={()=>setEnvelopeMode(value as EnvelopeMode)}>{label}</button>)}</span><button className="range-button wide" title="Abrir el mezclador" onClick={()=>setDialog('mixer')}>Mezclador</button><span className="range-group" title="Tramo que se puede renderizar por separado"><span className="range-label">Tramo</span><button className="range-button render-snap" aria-label="Imán del tramo de renderizado" aria-pressed={snap} title="Ajustar tramo a clips, cursor y marcadores (F8)" onClick={()=>setSnap(v=>!v)}><Magnet size={12}/></button><button className="range-button" title="Marcar el inicio del tramo en el cursor" aria-label="Marcar inicio del tramo" onClick={markRangeStart}>[</button><button className="range-button" title="Marcar el fin del tramo en el cursor" aria-label="Marcar fin del tramo" onClick={markRangeEnd}>]</button><span className="range-value">{p.region?`${tc(p.region.start)} — ${tc(p.region.end)}`:'arrastra sobre la regla'}</span><button className="range-button wide" title="Ajustar el tramo al conjunto de eventos seleccionados" onClick={rangeFromSelection} disabled={!selected.length}>Desde selección</button><button className="range-button wide" title="Quitar el tramo" onClick={clearRange} disabled={!p.region}>Quitar</button></span><span className="range-group loop-group" title="Región de bucle: la parte que se repite al reproducir. Es independiente del tramo de renderizado."><span className="range-label">Bucle</span><button className="range-button" title="Marcar el inicio del bucle en el cursor (L)" aria-label="Marcar inicio del bucle" onClick={markLoopStart}>Inicio</button><button className="range-button" title="Marcar el fin del bucle en el cursor (Mayús+L)" aria-label="Marcar fin del bucle" onClick={markLoopEnd}>Fin</button><span className="range-value">{p.loopRegion?`${tc(p.loopRegion.start)} → ${tc(p.loopRegion.end)}`:'Ctrl/Comando y arrastrar'}</span><button className="range-button wide" title="Copiar el tramo de renderizado a la región de bucle (menú Insertar)" aria-label="Copiar el tramo al bucle" onClick={loopFromRegion} disabled={!p.region}>Desde tramo</button><button className={`range-button wide ${loop?'loop-live':''}`} title="Activar o desactivar la repetición (Mayús+B)" aria-pressed={loop} aria-label="Activar el bucle" onClick={toggleLoop}>{loop?'Repitiendo':'Repetir'}</button><button className="range-button wide" title="Quitar la región de bucle (Mayús+U)" aria-label="Quitar el bucle" onClick={clearLoop} disabled={!p.loopRegion}>Quitar</button></span><span className="grow"/><div className="workspace-zoom"><Tool label="Alejar" onClick={()=>zoomAt(1/1.3)}><ZoomOut/></Tool><Range label="Zoom horizontal" value={zoom} min={minimumTimelineZoom(timelineSpan,timelineViewport)} max={400} step={minimumTimelineZoom(timelineSpan,timelineViewport)/100} onChange={zoomTo}/><Tool label="Acercar" onClick={()=>zoomAt(1.3)}><ZoomIn/></Tool><Tool label="Ayuda" onClick={()=>setDialog('help')}><HelpCircle/></Tool></div></div>
+  </DockWorkspace>
   <footer className="statusbar"><span role="status" title={status}>{busy?'\u2026 ':''}{status}</span><span>{p.events.length} eventos · {p.tracks.length} pistas · {tc(endTime(p))}</span><span className="range-status">{p.region?`Tramo ${tc(p.region.start)} → ${tc(p.region.end)}`:'Sin tramo'}</span><span className="loop-status">{p.loopRegion?`Bucle ${tc(p.loopRegion.start)} → ${tc(p.loopRegion.end)}${loop?' (activo)':''}`:loop?'Bucle activo sin zona: repite el proyecto entero':'Sin bucle'}</span></footer>
   <Dialog modal={false} open={closePrompt} onOpenChange={value=>{if(!closing)setClosePrompt(value);}}><DialogContent ref={restoreWorkspaceWindow} data-window="close-project" className="editor-dialog" showCloseButton={!closing}><DialogTitle>¿Guardar los cambios antes de cerrar?</DialogTitle><DialogDescription>Tu proyecto tiene cambios sin guardar. Guarda para actualizar tu archivo o cancela para seguir editando.</DialogDescription><div className="dialog-actions"><button disabled={closing} onClick={()=>setClosePrompt(false)}>Cancelar</button><button className="danger-action" disabled={closing} onClick={()=>void finishClose(false)}>Cerrar sin guardar</button><button className="primary-action" disabled={closing} onClick={()=>void finishClose(true)}>{closing?'Cerrando…':'Guardar y cerrar'}</button></div></DialogContent></Dialog>
   {recordingOpen&&<VoiceRecorder restoreKey={recorderRestore} onClose={closeRecorder} onInsert={insertRecording}/>}
@@ -2474,12 +2618,14 @@ useEffect(()=>{
   </EffectsPanel>}
   <Dialog modal={false} open={!!dialog&&!fxOpen} onOpenChange={v=>{if(!v&&!rendering)setDialog('');}}><DialogContent ref={restoreWorkspaceWindow} key={dialog} data-window={dialog} className={`editor-dialog ${dialog==='event'||dialog==='titles'||dialog==='generator'?'wide-dialog':''} ${floating?'floating-dialog':''}`} showCloseButton={!rendering&&!floating} aria-describedby="dialog-description"><WindowHeading name={dialog} floating={floating}/>
    {dialog==='markerName'&&markerEdit&&<form onSubmit={e=>{e.preventDefault();saveMarkerName();}}><label className="field">Nombre del marcador<input autoFocus aria-label="Nombre del marcador" maxLength={200} value={markerEdit.name} onFocus={e=>e.currentTarget.select()} onChange={e=>setMarkerEdit({...markerEdit,name:e.target.value})}/></label><div className="dialog-actions"><button type="button" onClick={()=>setDialog('')}>Cancelar</button><button className="primary-action" type="submit" disabled={!markerEdit.name.trim()}>Guardar nombre</button></div></form>}
+   {dialog==='workspaces'&&<WorkspacePresets workspace={workspace} onApplied={name=>{setDialog('');setStatus('Espacio de trabajo · '+name);}}/>}
+   {dialog==='clean'&&<ProjectCleanup onClose={()=>setDialog('')} onClean={()=>{afterProjectCleanup();setDialog('');}}/>}
    {dialog==='new'&&<><p>Guarda el proyecto actual antes de continuar si quieres conservar los últimos cambios.</p><div className="dialog-actions"><button onClick={save}>Guardar actual</button><button className="primary-action" onClick={()=>{setDialog('');void startNewProject(true);}}>Crear proyecto vacío</button></div></>}
    {dialog==='project'&&<><section className="settings-section"><h3>Formato del proyecto</h3><label className="field"><span>Nombre</span><input value={p.name} onChange={e=>edit(d=>{d.name=e.target.value;})}/></label><div className="template-row"><span className="range-label">Plantilla</span><Choice label="Plantilla de proyecto" value={detectTemplate(p)} items={templateItems()} onChange={applyTemplate}/></div>{templateById(detectTemplate(p))?<p className="export-plan"><strong>{templateById(detectTemplate(p))!.name}</strong> · {describeFormat(p)}. {templateById(detectTemplate(p))!.note}</p>:<p className="export-plan">Formato personalizado: {describeFormat(p)}. Elige una plantilla para empezar con las medidas de TikTok, Reels, Shorts, YouTube, cine o audio.</p>}<div className="form-grid"><Field label="Ancho" value={p.width} min={16} max={7680} step={2} onChange={v=>edit(d=>{d.width=Math.round(v/2)*2;})}/><Field label="Alto" value={p.height} min={16} max={4320} step={2} onChange={v=>edit(d=>{d.height=Math.round(v/2)*2;})}/><label className="field">Fotogramas por segundo<Choice label="FPS del proyecto" value={fpsValue(p)} items={fpsOptions} onChange={v=>edit(d=>{d.fps=readFps(v);})}/></label><label className="field">Audio<Choice label="Frecuencia de audio" value={String(p.sampleRate)} items={[["48000","48 000 Hz"],["44100","44 100 Hz"]]} onChange={v=>edit(d=>{d.sampleRate=Number(v);})}/></label><label className="field">Formato de timecode<Choice label="Formato de timecode" value={p.timecodeFormat??'non-drop'} items={TIMECODE_FORMATS.map(format=>[format,TIMECODE_LABEL[format]])} onChange={v=>edit(d=>{d.timecodeFormat=v as TimecodeFormat;})}/></label></div><p><small>{TIMECODE_NOTE[p.timecodeFormat??'non-drop']}{effectiveNote(p)}</small></p></section><section className="settings-section"><h3>Guardado y recuperación</h3><Check checked={cacheMedia} onChange={setCacheMedia}>Conservar medios para recuperar y guardar proyectos</Check><p>Usa Guardar para actualizar «Tus proyectos». La copia temporal se borra al cerrar la app de escritorio normalmente. Conserva los vídeos originales para volver a vincularlos al archivo .SNLPRO.</p><small>{storageInfo}</small><div className="save-options"><button className="primary-action" onClick={save}>Guardar proyecto</button></div></section></>}
    {dialog==='event'&&panelEvent&&<><EventProperties audioPresets={<section className="property-group"><h3>Presets activos</h3><p className="resource-hint">Se aplican de arriba hacia abajo. Quitar un preset conserva los demás y el audio original.</p><ol className="active-audio-presets">{audioPresetChain(panelEvent).map((step,index)=><li key={`${index}-${audioPresetId(step)}`}><span><small>{index+1} · Activo</small><strong>{AUDIO_PRESETS.find(item=>item.id===audioPresetId(step))!.name}</strong></span><button disabled={busy||rendering||lockedIds(p).has(panelEvent.id)} aria-label={`Quitar ${AUDIO_PRESETS.find(item=>item.id===audioPresetId(step))!.name}`} onClick={()=>void changeVoicePresets([panelEvent.id],chain=>chain.filter((_,i)=>i!==index))}>Quitar</button></li>)}</ol>{!panelEvent.audioPreset&&<p>No hay presets activos. Añádelos desde la biblioteca de Presets de audio.</p>}{voiceProgress!==null&&<div role="status"><p>Actualizando audio · {Math.round(voiceProgress*100)} %</p><progress max={1} value={voiceProgress}/><button onClick={()=>voiceAbort.current?.abort()}>Cancelar procesamiento</button></div>}{panelEvent.audioPreset&&<button disabled={busy||rendering||lockedIds(p).has(panelEvent.id)} onClick={()=>void changeVoicePresets([panelEvent.id],()=>[])}>Quitar todos los presets</button>}{panelEvent.audioPreset&&<button disabled={busy||rendering||lockedIds(p).has(panelEvent.id)} onClick={()=>void changeVoicePresets([panelEvent.id],chain=>chain)}>Volver a procesar desde el original</button>}</section>} project={p} event={panelEvent} media={panelEvent.mediaId?p.media.find(m=>m.id===panelEvent.mediaId):undefined} onChange={updateEvent} onSwitch={(key,value)=>setSwitch(panelEvent,key,value)} onResample={mode=>setResample(panelEvent,mode)} onSpeed={v=>edit(d=>{for(const e of d.events.filter(e=>linkedIds(d,[panelEvent.id]).includes(e.id))){e.duration=Math.round(e.duration*e.speed/v);e.speed=v;e.fadeIn=Math.min(e.fadeIn,e.duration);e.fadeOut=Math.min(e.fadeOut,e.duration);}})} onAccept={()=>setDialog('')} onCancel={cancelEventDialog} timing={<section><h3>Evento</h3>{panelEvent.adjustmentLayer&&<p>Capa de efectos: modifica las pistas inferiores durante su duración. Usa Panoramización y recorte para animar el zoom; la opacidad controla la intensidad del ajuste.</p>}{panelEvent.kind==='text'&&<button className="wide-button" onClick={()=>setDialog('titles')}>Abrir el editor de títulos y texto→</button>}{panelEvent.kind!=='audio'&&<button className="wide-button" onClick={()=>setDialog('effects')}>Efectos de vídeo→ ({panelEvent.effects?.length??0} en la pila)</button>}{panelEvent.kind!=='audio'&&!panelEvent.adjustmentLayer&&<><label className="field">Transición de entrada<Choice label="Transición de entrada" value={panelEvent.transition??'none'} items={[['none','Ninguna'],...TRANSITION_KINDS.map(kind=>[kind,TRANSITION_LABEL[kind]] as [string,string])]} onChange={v=>updateEvent({transition:v==='none'?undefined:(v as TransitionKind)})}/></label>{panelEvent.transition&&!(panelEvent.fadeIn>0)&&<p className="export-warning" role="alert">La transición dura lo que el fundido de entrada: ponle entrada (más abajo) o se verá un corte seco.</p>}{panelEvent.transition&&TRANSITION_NOTE[panelEvent.transition]&&<p><small>{TRANSITION_NOTE[panelEvent.transition]}</small></p>}</>}{panelEvent.kind==='color'&&!panelEvent.adjustmentLayer&&<div className="form-grid"><label className="field">Color<input type="color" aria-label="Color del generador" value={panelEvent.color} onChange={e=>updateEvent({color:e.target.value})}/></label><label className="field">Generador<Choice label="Generador de medios" value={panelEvent.generator?.kind??'solid'} items={GENERATOR_ITEMS} onChange={v=>updateEvent({generator:{...(panelEvent.generator??mediaGenerator('solid',panelEvent.color)),kind:v as GeneratorKind}})}/></label><label className="field">Segundo color<input type="color" aria-label="Segundo color del generador" value={panelEvent.generator?.color2??'#101010'} onChange={e=>updateEvent({generator:{...(panelEvent.generator??mediaGenerator('solid',panelEvent.color)),color2:e.target.value}})}/></label><Field label="Ángulo del degradado (°)" value={panelEvent.generator?.angle??0} min={-360} max={360} step={5} onChange={v=>updateEvent({generator:{...(panelEvent.generator??mediaGenerator('solid',panelEvent.color)),angle:v}})}/><Field label="Tamaño de celda (px)" value={panelEvent.generator?.size??24} min={2} max={400} step={1} onChange={v=>updateEvent({generator:{...(panelEvent.generator??mediaGenerator('solid',panelEvent.color)),size:v}})}/></div>}<Field label="Inicio (s)" value={seconds(panelEvent.start)} min={0} step={.01} onChange={v=>edit(d=>{const ids=linkedIds(d,[panelEvent.id]);const delta=quantize(ticks(v),p.fps)-panelEvent.start;const safe=Math.max(delta,-Math.min(...d.events.filter(e=>ids.includes(e.id)).map(e=>e.start)));for(const e of d.events)if(ids.includes(e.id))e.start+=safe;})}/><Field label="Duración (s)" value={seconds(panelEvent.duration)} min={seconds(frameTicks(p.fps))} step={.01} onChange={v=>edit(d=>trim(d,panelEvent.id,'right',quantize(ticks(v),p.fps)-panelEvent.duration,ripple))}/><Field label="Entrada (s)" value={seconds(panelEvent.fadeIn)} min={0} max={seconds(panelEvent.duration)} step={.1} onChange={v=>updateEvent({fadeIn:ticks(v)})}/><Field label="Salida (s)" value={seconds(panelEvent.fadeOut)} min={0} max={seconds(panelEvent.duration)} step={.1} onChange={v=>updateEvent({fadeOut:ticks(v)})}/><Field label="Ganancia de audio" value={panelEvent.gain} min={0} max={2} step={.05} onChange={v=>updateEvent({gain:v})}/></section>} framing={<section><h3>Pan/Crop · transformación 2D</h3><button className="wide-button" onClick={()=>setDialog('pancrop')}>Abrir la ventana de Panoramización y recorte (con claves y asas)→</button>{(['x','y','scale','rotation','opacity','crop'] as const).map((key,i)=><Field key={key} label={['Posición X (fracción)','Posición Y (fracción)','Escala','Rotación °','Opacidad','Recorte uniforme'][i]} value={panelEvent.transform[key]} min={key==='scale'?.05:key==='opacity'||key==='crop'?0:undefined} max={key==='opacity'?1:key==='crop'?.45:undefined} step={key==='rotation'?1:.01} onChange={v=>updateEvent({transform:{...panelEvent.transform,[key]:v}})}/>)}<button onClick={()=>updateEvent({keys:[...panelEvent.keys.filter(k=>k.time!==Math.max(0,cursor-panelEvent.start)),{...panelEvent.transform,time:Math.max(0,Math.min(panelEvent.duration,cursor-panelEvent.start))}]})}>Añadir clave en cursor</button><small>{panelEvent.keys.length} claves · interpolación lineal</small>{panelEvent.keys.map((k,i)=><button key={i} className="key-chip" title="Eliminar clave" onClick={()=>updateEvent({keys:panelEvent.keys.filter((_,j)=>j!==i)})}>{seconds(k.time).toFixed(2)} s —</button>)}</section>} color={<section><h3>Color y contenido</h3><Field label="Brillo" value={panelEvent.brightness} min={0} max={3} step={.05} onChange={v=>updateEvent({brightness:v})}/><Field label="Contraste" value={panelEvent.contrast} min={0} max={3} step={.05} onChange={v=>updateEvent({contrast:v})}/><Field label="Saturación" value={panelEvent.saturation} min={0} max={3} step={.05} onChange={v=>updateEvent({saturation:v})}/><Field label="Tono °" value={panelEvent.hue} min={-180} max={180} onChange={v=>updateEvent({hue:v})}/>{(panelEvent.kind==='text'||panelEvent.kind==='color')&&!panelEvent.adjustmentLayer&&<label className="field">Color<input type="color" value={panelEvent.color} onChange={e=>updateEvent({color:e.target.value})}/></label>}{panelEvent.kind==='text'&&<><textarea aria-label="Texto del título" rows={3} value={panelEvent.text} onChange={e=>updateEvent({text:e.target.value})}/><label className="field">Fuente<Choice label="Fuente del texto" value={panelEvent.font} items={[["Arial","Arial"],["Georgia","Georgia"],["Verdana","Verdana"],["Courier New","Courier New"]]} onChange={v=>updateEvent({font:v})}/></label><Field label="Tamaño" value={panelEvent.fontSize} min={8} max={500} onChange={v=>updateEvent({fontSize:v})}/><Choice label="Alineación del texto" value={panelEvent.align} items={[["left","Izquierda"],["center","Centro"],["right","Derecha"]]} onChange={v=>updateEvent({align:v as Event['align']})}/></>}</section>} selectionActions={<div className="dialog-actions"><button onClick={()=>group()}>Agrupar selección</button><button onClick={()=>group(true)}>Desagrupar vinculados</button><button onClick={()=>{doSplit();setDialog('');}}>Dividir en cursor</button></div>}/></>}
 
    {dialog==='trackbuttons'&&panelTrack&&<><p>El menú ☰ siempre estará disponible.</p><div className="track-options">{TRACK_BUTTONS.map(([id,label])=><Check key={id} checked={(panelTrack.visibleButtons??DEFAULT_TRACK_BUTTONS).includes(id)} onChange={checked=>{const buttons=panelTrack.visibleButtons??DEFAULT_TRACK_BUTTONS;updateTrack({visibleButtons:checked?[...buttons.filter(b=>b!==id),id]:buttons.filter(b=>b!==id)});}}>{label}</Check>)}</div><div className="dialog-actions"><button onClick={()=>updateTrack({visibleButtons:[...DEFAULT_TRACK_BUTTONS]})}>Restablecer botones</button><button className="primary-action" onClick={()=>setDialog('')}>Cerrar</button></div></>}
-   {dialog==='track'&&panelTrack&&<><label className="field">Nombre<input value={panelTrack.name} onChange={e=>updateTrack({name:e.target.value})}/></label>{panelTrack.kind==='audio'?<><Field label="Volumen" value={panelTrack.gain} min={0} max={2} step={.05} onChange={v=>updateTrack({gain:v})}/><Field label="Panorámica (−1 izquierda, +1 derecha)" value={panelTrack.pan} min={-1} max={1} step={.1} onChange={v=>updateTrack({pan:v})}/></>:<>{(['x','y','scale','rotation','opacity'] as const).map(key=><Field key={key} label={{x:'Posición horizontal (X)',y:'Posición vertical (Y)',scale:'Escala (1 = tamaño original)',rotation:'Rotación (°)',opacity:'Opacidad (0 a 1)'}[key]} value={panelTrack.transform[key]} min={key==='scale'?.05:key==='opacity'?0:undefined} max={key==='opacity'?1:undefined} step={.05} onChange={v=>updateTrack({transform:{...panelTrack.transform,[key]:v}})}/>)}</>}<button className="wide-button" onClick={()=>setDialog('trackmotion')}>Movimiento de pista →</button><div className="dialog-actions"><button onClick={()=>moveTrack(panelTrack.id,-1)}>Subir pista</button><button onClick={()=>moveTrack(panelTrack.id,1)}>Bajar pista</button></div><button className="danger-action" onClick={()=>{const id=panelTrack.id;edit(d=>{d.events=d.events.filter(e=>e.trackId!==id);d.tracks=d.tracks.filter(t=>t.id!==id);});setTrackId(null);setDialog('');setStatus('Pista eliminada con sus eventos. Puedes deshacerlo con Ctrl/Cmd+Z.');}}>Eliminar pista y eventos (se puede deshacer)</button></>}
+   {dialog==='track'&&panelTrack&&<><label className="field">Nombre<input value={panelTrack.name} onChange={e=>updateTrack({name:e.target.value})}/></label><label className="field">Color en la línea de tiempo<Choice label="Color de la pista" value={panelTrack.color??'auto'} items={[['auto','Automático (según tipo)'],...TRACK_COLORS.map(item=>[item.id,item.label] as [string,string])]} onChange={v=>updateTrack({color:v==='auto'?undefined:(v as TrackColor)})}/></label>{panelTrack.kind==='audio'?<><Field label="Volumen" value={panelTrack.gain} min={0} max={2} step={.05} onChange={v=>updateTrack({gain:v})}/><Field label="Panorámica (−1 izquierda, +1 derecha)" value={panelTrack.pan} min={-1} max={1} step={.1} onChange={v=>updateTrack({pan:v})}/></>:<>{(['x','y','scale','rotation','opacity'] as const).map(key=><Field key={key} label={{x:'Posición horizontal (X)',y:'Posición vertical (Y)',scale:'Escala (1 = tamaño original)',rotation:'Rotación (°)',opacity:'Opacidad (0 a 1)'}[key]} value={panelTrack.transform[key]} min={key==='scale'?.05:key==='opacity'?0:undefined} max={key==='opacity'?1:undefined} step={.05} onChange={v=>updateTrack({transform:{...panelTrack.transform,[key]:v}})}/>)}</>}<button className="wide-button" onClick={()=>setDialog('trackmotion')}>Movimiento de pista →</button><div className="dialog-actions"><button onClick={()=>moveTrack(panelTrack.id,-1)}>Subir pista</button><button onClick={()=>moveTrack(panelTrack.id,1)}>Bajar pista</button></div><button className="danger-action" onClick={()=>{const id=panelTrack.id;edit(d=>{d.events=d.events.filter(e=>e.trackId!==id);d.tracks=d.tracks.filter(t=>t.id!==id);});setTrackId(null);setDialog('');setStatus('Pista eliminada con sus eventos. Puedes deshacerlo con Ctrl/Cmd+Z.');}}>Eliminar pista y eventos (se puede deshacer)</button></>}
    {dialog==='pancrop'&&panelEvent&&<PanCropWindow onEventChange={updateEvent} onPause={pause} eventId={panelEvent.id} project={p} library={library.current} time={cursor} duration={panelEvent.duration} eventStart={panelEvent.start} pose={pose(panelEvent,cursor)} mask={panelEvent.mask} keys={panelEvent.keys} source={cropSource} label={`${panelEvent.name} · ${tc(panelEvent.start)}`} maskPath={panelEvent.maskPath} presets={p.panCropPresets} onPresets={list=>edit(d=>{d.panCropPresets=list;})} stretchFill={panelEvent.stretchFill} onStretchFill={v=>updateEvent({stretchFill:v})} maintainAspect={panelEvent.maintainAspect} onMaintainAspect={v=>edit(d=>{for(const e of d.events)if(linkedIds(d,[panelEvent.id]).includes(e.id))e.maintainAspect=v;})} smoothness={panelEvent.keySmoothness??100} onSmoothness={v=>updateEvent({keySmoothness:v})} onBeginMask={beginMask} onMaskPath={changeMaskPath} onPose={next=>updateEvent({transform:next})} onMask={mask=>updateEvent({mask})} onKeys={keys=>updateEvent({keys})} onSeek={seek} onClose={()=>setDialog('')}/>}
    {dialog==='trackmotion'&&panelTrack&&<PanCropWindow project={p} library={library.current} time={cursor} duration={Math.max(1,endTime(p))} eventStart={0} pose={trackPose(panelTrack,cursor)} keys={panelTrack.keys??[]} source={null} label={`Movimiento de pista · ${panelTrack.name}`} allowCrop={false} onBeginMask={()=>{}} onMaskPath={()=>{}} onPose={next=>updateTrack({transform:next})} onMask={()=>{}} onKeys={keys=>updateTrack({keys})} onSeek={seek} onClose={()=>setDialog('')}/>}
    {dialog==='generator'&&panelEvent&&panelEvent.kind==='color'&&!panelEvent.adjustmentLayer&&<GeneratorEditor project={p} event={panelEvent} library={library.current} onChange={updateEvent} onClose={()=>setDialog('')}/>}

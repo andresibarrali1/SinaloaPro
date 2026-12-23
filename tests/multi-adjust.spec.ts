@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';import {newProject,newEvent,ticks} from '../lib/editor/project';
-test('selected clips share fades and opacity, markers span tracks',async({page})=>{
+test('selected clips have independent fades and shared opacity, markers span tracks',async({page})=>{
  const p=newProject(),a=newEvent(p.tracks[0].id,'color',0,ticks(4)),b=newEvent(p.tracks[1].id,'color',0,ticks(4));p.events=[a,b];p.markers=[{id:'mark',time:ticks(5),name:'Corte'}];
  await page.goto('/?bienvenida=no');await page.locator('input[type=file][accept*=".SNLPRO"]').setInputFiles({name:'Test.SNLPRO',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(p))});
  const first=page.locator(`[data-event-id="${a.id}"]`);await first.click();await page.keyboard.press('Control+a');
@@ -7,7 +7,7 @@ test('selected clips share fades and opacity, markers span tracks',async({page})
  const fade=(await first.locator('.fade-handle.in').boundingBox())!;
  await page.mouse.move(fade.x+3,fade.y+3);await page.mouse.down();await page.mouse.move(fade.x+68,fade.y+3,{steps:5});await page.mouse.up();
  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('corte15-autosave-v1')||'{}').events||[]);
- await expect.poll(async()=>{const e=await read();return e.length===2&&e[0].fadeIn>0&&e[0].fadeIn===e[1].fadeIn;}).toBe(true);
+ await expect.poll(async()=>{const e=await read();return e.length===2&&e[0].fadeIn>0&&e[1].fadeIn===0;}).toBe(true);
  const line=(await first.locator('.event-opacity-line').boundingBox())!;
  await page.mouse.move(line.x+100,line.y+2);await page.mouse.down();await page.mouse.move(line.x+100,line.y+22,{steps:4});await page.mouse.up();
  await expect.poll(async()=>{const e=await read();return e.length===2&&e[0].videoOpacity<1&&e[0].videoOpacity===e[1].videoOpacity;}).toBe(true);

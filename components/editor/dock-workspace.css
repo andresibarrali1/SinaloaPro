@@ -1,0 +1,37 @@
+.dock-space { flex:1; position:relative; min-height:0; margin:4px 5px; isolation:isolate }
+.dock-panel { position:absolute; display:flex; flex-direction:column; min-width:0; background:#222; border-radius:7px; box-shadow:0 0 0 1px #383838 }
+.dock-panel[data-floating=true] { box-shadow:0 0 0 1px #5684ac,0 14px 32px #0009,0 2px 8px #0008 }
+.editor .dock-panel > :is(.media-panel,.preview-panel,.meters,.timeline-section) {
+  flex:1 1 0; width:100%; min-height:0; min-width:0; border-radius:0 0 6px 6px; overflow:hidden;
+}
+.dock-head { display:flex; height:23px; flex:none; align-items:center; gap:2px; background:#292929; border-radius:6px 6px 0 0; padding:0 3px; color:#bfc9d2 }
+.dock-grip { display:flex; flex:1; align-items:center; gap:6px; min-width:0; height:100%; cursor:grab; touch-action:none; padding-left:4px; font-size:11px; font-weight:600 }
+.dock-grip span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.dock-grip svg { color:#8395a4; flex:none }
+.dock-grip:active { cursor:grabbing }
+.editor .dock-head button { display:grid; place-items:center; background:none; color:inherit; padding:0; border:0; width:22px; height:20px; border-radius:4px; flex:none; cursor:pointer }
+.dock-panel[data-floating=true] .dock-head,.dock-head:hover { background:#263849; color:#e1f0ff }
+.editor .dock-head button:hover { background:#365d80; color:white }
+.editor .dock-head button.dock-open-tab { display:flex; gap:5px; padding:0 6px; width:auto; color:#a6d4ff; font-size:11px; white-space:nowrap }
+.dock-corner { position:absolute; bottom:0; right:0; width:17px; height:17px; cursor:nwse-resize; touch-action:none; z-index:10; background:repeating-linear-gradient(135deg,transparent 0 2px,#92b6d7 2px 3px); clip-path:polygon(100% 0,100% 100%,0 100%) }
+.editor .dock-space > .splitter { position:absolute; margin:0; border:0; border-radius:3px }
+.editor .dock-space > .splitter:hover { background:#498bc8 }
+.dock-panel .panel-tabs [role=tab] { touch-action:none; cursor:grab }
+.dock-hint { position:absolute; z-index:50; pointer-events:none; display:grid; place-items:center; border:2px dashed #9fb1c5; background:#21283270; border-radius:7px }
+.dock-hint[data-anchor=true] { border:2px solid #77bcff; background:#3084d64d }
+.dock-hint span { font-size:12px; background:#23282e; color:white; padding:6px 9px; border-radius:6px; text-align:center; box-shadow:0 2px 12px #0006; max-width:100%; overflow-wrap:anywhere }
+.dock-hint[data-anchor=true] span { background:#235b92 }
+.dock-panel[data-panel=timeline] { container-type:size }
+.dock-panel > .bottom-toolbar { overflow-x:auto; scrollbar-width:thin }
+.dock-panel .preview-transport { overflow-x:auto; scrollbar-width:thin; justify-content:safe center }
+@container (max-height:320px) or (max-width:660px) {
+  .editor .dock-panel > .bottom-toolbar { flex-wrap:nowrap; overflow-x:auto }
+  .editor .dock-panel > .bottom-toolbar > * { flex-shrink:0 }
+}
+.editor.dock-external { position:fixed; inset:0; min-width:0; min-height:0; height:100dvh; width:100vw; overflow:hidden }
+.dock-external .dock-panel { inset:0; border-radius:0 }
+.dock-external .dock-head { justify-content:space-between; height:30px; background:#263849; padding:0 9px; color:#e0efff }
+.editor.dock-external .dock-head button,.editor .dock-notice button,.editor .dock-recover { display:inline-flex; align-items:center; gap:6px; width:auto; height:auto; border:1px solid #5280ad; background:#254c73; padding:3px 9px; border-radius:5px; color:#fff; cursor:pointer }
+.editor.dock-external .dock-head button:hover { background:#32689c }
+.dock-notice,.dock-recover { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:30 }
+.dock-notice { display:flex; align-items:center; gap:10px; padding:10px; background:#252525; border:1px solid #d39245; box-shadow:0 5px 25px #0008; border-radius:7px; color:white }

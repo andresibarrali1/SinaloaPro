@@ -13,12 +13,13 @@ import {PresetPreview} from './preset-preview';
 import type { Event, VideoEffect, VideoEffectKind } from '@/lib/editor/project';
 import { uid } from '@/lib/editor/project';
 import { EFFECT_DESCRIPTION, EFFECT_KINDS, EFFECT_LABEL, EFFECT_LOOKS, EFFECT_PARAMS, activeEffects, defaultEffect, type EffectLook } from '@/lib/editor/effects';
+import { ColorControls } from './color-controls';
 import { Choice, Field } from './controls';
 
 export type EffectsWindowProps = { monitor?:HTMLCanvasElement|null; onPause?:()=>void;project?:Project;library?:MediaLibrary;time?:number;scope?: 'event'|'track'; event: Event; onChange: (patch: Partial<Event>) => void; onClose: () => void };
 
 const AMOUNT_LABEL: Partial<Record<VideoEffectKind, string>> = {
-  blur: 'Radio (px)', blackAndWhite: 'Cantidad de fusión', sepia: 'Cantidad de fusión',
+  colorCorrection: 'Intensidad', blur: 'Radio (px)', blackAndWhite: 'Cantidad de fusión', sepia: 'Cantidad de fusión',
   invert: 'Cantidad de inversión', chromaKey: 'Tolerancia de color', vignette: 'Intensidad', glow: 'Cantidad',
   chromaticAberration: 'Separación de color', filmGrain: 'Intensidad', posterize: 'Mezcla', tealOrange: 'Intensidad',
   bleachBypass: 'Intensidad', vhs: 'Intensidad', lightLeak: 'Intensidad', halation: 'Intensidad',
@@ -40,7 +41,7 @@ export function EffectsWindow({ monitor, scope='event', event, onChange, onClose
   const [view,setView]=useState(effects.length?'adjust':'catalog');
   const [query,setQuery]=useState('');
   const lastEffect=effects.at(-1);
-  const [selected,setSelected]=useState(lastEffect?.kind==='chromaKey'?lastEffect.id:effects[0]?.id??'');
+  const [selected,setSelected]=useState(lastEffect?.kind==='chromaKey'||lastEffect?.kind==='colorCorrection'?lastEffect.id:effects[0]?.id??'');
   const [before,setBefore]=useState(false);
   const selectedId=effects.some(fx=>fx.id===selected)?selected:effects[0]?.id;
   const preview=useRef<HTMLCanvasElement>(null);
@@ -100,7 +101,7 @@ export function EffectsWindow({ monitor, scope='event', event, onChange, onClose
     return()=>{cancelled=true;};
   },[project,library,time,event.id,event.start,event.duration,event.trackId,scope,before,picking,target]);
   const update = (id: string, change: Partial<VideoEffect>) => {setPickerId('');onChange({ effects: effects.map(effect => effect.id === id ? { ...effect, ...change } : effect) });};
-  const add = (kind: VideoEffectKind) => {if(kind==='tracking'&&!canTrack)return;if(effects.length>=24)return;const effect=defaultEffect(kind,uid());onChange({effects:[...effects,effect]});setSelected(effect.id);setView('adjust');setBefore(false);};
+  const add = (kind: VideoEffectKind) => {if(kind==='tracking'&&!canTrack)return;if(effects.length>=24)return;if(kind==='colorCorrection')onPause?.();const effect=defaultEffect(kind,uid());onChange({effects:[...effects,effect]});setSelected(effect.id);setView('adjust');setBefore(false);};
   // Un look es una pila preparada: se añade entera y luego se ajusta como cualquier otro efecto.
   const addLook = (look: EffectLook) => {
     if(event.kind==='audio'||effects.length>=24)return;
@@ -182,6 +183,7 @@ export function EffectsWindow({ monitor, scope='event', event, onChange, onClose
             onToggle={()=>{onPause?.();setPickerId(picking?'':effect.id);}}
             onColor={chooseColor}/>}
           <div className="fx-quick-actions"><button onClick={()=>update(effect.id,defaultEffect(effect.kind,effect.id))}>Restablecer</button><button disabled={effects.length>=24} onClick={()=>{setPickerId('');const copy={...effect,id:uid()};onChange({effects:[...effects.slice(0,index+1),copy,...effects.slice(index+1)]});setSelected(copy.id);}}>Duplicar efecto</button></div>
+          {effect.kind==='colorCorrection'&&<ColorControls value={effect.correction} onChange={correction=>update(effect.id,{correction})}/>}
           {effect.kind==='tracking'&&<div><p>{effect.trackingData?`${effect.trackingData.points.length} posiciones guardadas · ${effect.trackingData.points.filter(p=>!p.ok).length} fotogramas sin localizar`:'Selecciona una persona u objeto en la aplicación de escritorio.'}</p><label>Modo<Choice label="Modo de seguimiento" value={effect.trackingMode??'box'} items={[["box","Recuadro"],["camera","Autoencuadre de cámara"]]} onChange={mode=>update(effect.id,{trackingMode:mode as 'box'|'camera'})}/></label>{effect.trackingMode==='camera'&&<Field label="Zoom máximo de cámara" value={effect.trackingZoom??1.5} min={1} max={8} step={.1} onChange={trackingZoom=>update(effect.id,{trackingZoom})}/>}<Field label="Suavizado" value={effect.softness} min={0} max={.95} step={.05} onChange={softness=>update(effect.id,{softness})}/><button disabled={!canTrack} onClick={()=>{onPause?.();setTrackingId(effect.id);}}>Volver a seleccionar</button></div>}
           <div className="form-grid">
             <label className="field">Activar efecto<Choice label={`Aplicado: ${EFFECT_LABEL[effect.kind]}`} value={effect.enabled ? 'si' : 'no'} items={[['si', 'Sí'], ['no', 'No']]} onChange={v => update(effect.id, { enabled: v === 'si' })} /></label>

@@ -1,0 +1,18 @@
+.editor-dialog[data-window=workspaces]:not([data-resized]) { width:min(640px,94vw); max-width:94vw }
+.space-manager { display:grid; gap:12px; min-width:0; color:#e1e8ee; font-size:13px }
+.space-manager form { display:grid; gap:7px }
+.space-row,.space-tools { display:flex; align-items:center; gap:7px; flex-wrap:wrap }
+.space-tools { gap:4px }
+.space-manager .space-row input { flex:1 1 160px; min-width:0; border-radius:6px; padding:8px 10px }
+.editor-dialog .space-manager button { display:inline-flex; gap:6px; align-items:center; justify-content:center; padding:7px 9px; border-radius:6px }
+.editor-dialog .space-manager .space-use { background:#264567; border-color:#446c94; color:#e1f1ff }
+.space-list { display:grid; gap:7px; max-height:42vh; overflow:auto; scrollbar-width:thin }
+.space-manager article { padding:10px; background:#25282b; border:1px solid #40464c; border-radius:9px }
+.space-manager article:hover { border-color:#537da6 }
+.space-preview { width:69px; flex:none; background:#16191d; border-radius:4px }
+.space-name { min-width:100px; flex:1; display:grid; gap:4px; overflow-wrap:anywhere }
+.space-manager small { font-size:11px; color:#b2c3d5; line-height:1.45 }
+.space-confirm { margin-top:8px; border-top:1px solid #414951; padding-top:8px }
+.space-confirm span { flex:1; min-width:120px }
+.space-manager [role=alert] { color:#ffb2a8 }
+.space-manager [role=status] { color:#8edaba }

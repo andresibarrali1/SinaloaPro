@@ -117,20 +117,13 @@ export function screenQualityLabel(width: number, height: number, fps: number, b
   return `${size} · ${fps} fps · ${Math.round(bits / 1_000_000)} Mbps`;
 }
 
-/** Filtros del micrófono. `noise` es el aislador de voz en vivo (el control «Solo mi voz»); `breaths` añade la
- *  compuerta fina que corta el aire entre frases. `clarity` y `even` moldean y igualan la voz. */
 export type MicFilters = { noise: boolean; breaths: boolean; clarity: boolean; even: boolean; threshold: number };
 export const DEFAULT_MIC_FILTERS: MicFilters = { noise: true, breaths: true, clarity: true, even: true, threshold: -48 };
 
-/**
- * Ajustes de la compuerta fina del micrófono. Con el aislador encendido la compuerta usa el mismo umbral (el aislador
- * ya deja las pausas en silencio y no hace falta subirlo, que se comería la voz suave); las respiraciones solo la
- * cierran más rápido. Sin aislador, las respiraciones suben el umbral 8 dB para cortar el aire sobre la señal cruda.
- */
-export function micGateSettings(filters: Pick<MicFilters, 'noise' | 'breaths' | 'threshold'>): { threshold: number; release: number } | null {
-  if (!filters.noise && !filters.breaths) return null;
-  if (filters.noise) return { threshold: filters.threshold, release: filters.breaths ? 0.06 : 0.15 };
-  return { threshold: -32, release: 0.06 };
+/** Un único procesador para evitar que dos filtros cierren el paso a la misma sílaba. */
+export function micFilterParameters({noise, breaths, threshold}: Pick<MicFilters, 'noise' | 'breaths' | 'threshold'>) {
+  if (!noise && !breaths) return null;
+  return { threshold, noise: Number(noise), breaths: Number(breaths) };
 }
 
 /** Mensajes de la captura de pantalla. Los del micrófono los pone `microphoneError` de la grabación de voz. */

@@ -124,7 +124,7 @@
 }
 .editor-dialog :is(.dialog-actions,.save-options) button:enabled:hover,
 .editor-dialog > button:not([data-slot]):enabled:hover { filter: brightness(1.22) }
-.editor-dialog[data-window="project"] .settings-section {
+.editor-dialog:is([data-window="project"],[data-window="clean"]) .settings-section {
   display: grid;
   gap: 10px;
   min-width: 0;

@@ -2,12 +2,14 @@ import { useState } from 'react';
 import {
   AudioLines, Captions, Clipboard, Crop, FilePlus, FileSearch, Film, Flag,
   Image, Keyboard, KeyRound, Layers, ListChecks, Palette, Search, Settings,
-  SlidersHorizontal, Scissors, Type, WandSparkles, type LucideIcon,
+  SlidersHorizontal, Scissors, Trash2, Type, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { SHORTCUTS, shortcutLabel, isMacPlatform } from '../../lib/editor/shortcuts';
 
 const windows: Record<string, [LucideIcon, string, string]> = {
+  workspaces: [Layers, 'Espacios de trabajo', 'Guarda la distribución de tus paneles y la posición de las ventanas externas en cada monitor.'],
+  clean: [Trash2, 'Limpiar', 'Elimina las copias internas de proyectos de esta instalación.'],
   project: [Settings, 'Propiedades del proyecto', 'Elige una plantilla o ajusta las medidas en píxeles. Los cambios se aplican al instante.'],
   new: [FilePlus, 'Nuevo proyecto', 'Crear un proyecto vacío sustituye la copia automática del proyecto abierto.'],
   markerName: [Flag, 'Cambiar nombre del marcador', 'Escribe un nombre para reconocer este punto en la línea de tiempo.'],

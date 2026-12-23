@@ -20,8 +20,7 @@ function hann(size: number): Float64Array {
 export type IsolationResult = { channels: Float32Array[]; gain: number; noiseRms: number };
 
 /**
- * Aísla la voz y deja las pausas en silencio real. `thresholdDb` (entre −60 y −25) ajusta la sensibilidad de la
- * compuerta: más alto, deja pasar solo lo que suena claramente por encima del fondo.
+ * Reduce el fondo. El umbral controla la detección por energía sin anular la protección de voz.
  */
 export function isolateVoice(
   input: Float32Array[],
@@ -44,7 +43,8 @@ export function isolateVoice(
   const im = input.map(() => new Float64Array(frame));
   const power = new Float64Array(bins);
   const rms = new Float64Array(frames);
-  const flatness = new Float64Array(frames);
+  const structured = new Uint8Array(frames);
+  const dominant = new Uint16Array(frames);
   const topHz = Math.min(8000, rate * 0.45);
 
   /** Analiza una trama centrada en `index · hop`; deja la potencia media en `power` y devuelve su RMS temporal. */
@@ -69,16 +69,22 @@ export function isolateVoice(
   // Pasada 1: energía y planitud por trama. Sirve para separar las tramas de ruido de las de voz.
   for (let index = 0; index < frames; index++) {
     rms[index] = analyse(index);
-    let sum = 0, logs = 0, used = 0;
+    let sum = 0, logs = 0, used = 0, peak = 0;
     for (let k = 1; k < bins; k++) {
       const hz = (k * rate) / frame;
-      if (hz < 150 || hz > topHz) continue;
+      if (hz < 85 || hz > topHz) continue;
       const value = Math.max(1e-20, power[k]);
+      if (hz <= 3500 && value > peak) {
+        peak = value;
+        dominant[index] = k;
+      }
       sum += value;
       logs += Math.log(value);
       used++;
     }
-    flatness[index] = used && sum ? Math.exp(logs / used) / (sum / used) : 1;
+    const flatness = used && sum ? Math.exp(logs / used) / (sum / used) : 1;
+    // Un pico armónico puede sobresalir aunque la energía total apenas cambie.
+    if (rms[index] > 1e-7 && (flatness < .14 || peak > .095 * sum)) structured[index] = 1;
     if (index % 128 === 0) progress(0.35 * (index / frames));
   }
 
@@ -88,14 +94,27 @@ export function isolateVoice(
     return { channels: input.map(channel => channel.slice()), gain: 1, noiseRms: 0 };
   }
   // Suelo de ruido: las tramas más calladas que no son silencio digital. Marca qué tramas son ruido y no voz.
-  const noiseRms = Math.max(1e-6, finite[Math.floor((finite.length - 1) * 0.2)] * 1.15);
+  const noiseRms = Math.max(1e-6, finite[Math.floor((finite.length - 1) * 0.1)] * 1.1);
   const noise = new Float64Array(bins);
+  const reference = finite[Math.floor((finite.length - 1) * .95)];
+  // Un zumbido estable aparece en muchas pausas en la misma frecuencia. No usar
+  // esta excepción sin suficiente contraste entre la voz y el fondo.
+  if (reference > noiseRms * 3) {
+    const counts = new Uint32Array(bins);
+    for (let i=0;i<frames;i++) {
+      if (structured[i] && rms[i]<=noiseRms*1.15) counts[dominant[i]]++;
+    }
+    const minimum = Math.max(rate * .45 / hop, finite.length * .09);
+    for (let i=0;i<frames;i++) {
+      if (rms[i]<=noiseRms*1.15 && counts[dominant[i]]>=minimum) structured[i]=0;
+    }
+  }
 
   // Pasada 2: perfil de ruido como media de las tramas que quedan por debajo de la voz. La media (y no un
   // percentil) evita quedarse corto y dejar la mitad del fondo durante las frases.
   let profiles = 0;
   for (let index = 0; index < frames; index++) {
-    if (rms[index] > 1e-7 && rms[index] <= noiseRms * 1.8) {
+    if (!structured[index] && rms[index] > 1e-7 && rms[index] <= noiseRms * 1.15) {
       analyse(index);
       for (let k = 0; k < bins; k++) noise[k] += power[k];
       profiles++;
@@ -113,34 +132,41 @@ export function isolateVoice(
   // Suelo de ruido medido en el tiempo: sirve para no tratar una toma sin pausas como si todo fuera voz.
   const snrGateDb = 2 + (thresholdDb + 60) * (12 / 35);
 
-  // Presencia de voz por trama: energía sobre el ruido y, como refuerzo, estructura tonal (la voz y los tonos
-  // sostenidos tienen planitud baja; el aire y el ruido de banda ancha, alta).
-  const presence = new Float32Array(frames);
+  // Evitar que un pico aislado del fondo abra la compuerta durante toda una pausa.
   const speech = new Uint8Array(frames);
+  const breath = new Uint8Array(frames);
+  let run = -1;
   for (let index = 0; index < frames; index++) {
     const snrDb = 20 * Math.log10((rms[index] + 1e-12) / noiseRms);
-    const byEnergy = clamp((snrDb - (snrGateDb - 3)) / 6, 0, 1);
-    const tonal = clamp((0.35 - flatness[index]) / 0.2, 0, 1);
-    const byTone = 0.45 * tonal * clamp((snrDb + 4) / 10, 0, 1);
-    presence[index] = Math.max(byEnergy, byTone);
-    if (presence[index] >= 0.4 || snrDb > 12) speech[index] = 1;
+    const voiced = structured[index] && (structured[index-1] || structured[index+1]);
+    if (voiced || snrDb > snrGateDb) speech[index] = 1;
+    // El aire sostenido y débil entre frases se atenúa. Un sonido breve puede ser una consonante.
+    const air = !voiced && rms[index] > noiseRms * 1.12 && rms[index] < reference * .65;
+    if (air && run < 0) run = index;
+    if (run >= 0 && (!air || index === frames - 1)) {
+      const end = air ? index + 1 : index;
+      if ((end-run)*hop >= rate*.13) {
+        breath.fill(1,run,end);
+        speech.fill(0,run,end);
+      }
+      run = -1;
+    }
   }
 
-  // Histéresis: se abre un poco antes de la primera sílaba y se cierra ~160 ms después de la última, para no
-  // cortar consonantes finales ni el inicio de una palabra.
+  // Proteger consonantes y finales de palabra con márgenes independientes de la frecuencia de muestreo.
   const voiced = new Uint8Array(frames);
-  let last = -999;
+  let last = -Infinity;
   for (let index = 0; index < frames; index++) {
     if (speech[index]) last = index;
-    if (index - last <= 30) voiced[index] = 1;
+    if (index - last <= Math.ceil(.18 * rate / hop)) voiced[index] = 1;
   }
-  let next = 9999;
+  let next = Infinity;
   for (let index = frames - 1; index >= 0; index--) {
     if (speech[index]) next = index;
-    if (next - index <= 8) voiced[index] = 1;
+    if (next - index <= Math.ceil(.09 * rate / hop)) voiced[index] = 1;
   }
 
-  // Pasada 2: resta espectral con sobre-sustracción, suavizado temporal/frecuencial y compuerta profunda.
+  // Pasada 3: reducir el ruido sin silenciar por completo los sonidos dudosos.
   const output = input.map(() => new Float32Array(length));
   const weight = new Float32Array(length);
   const smooth = new Float64Array(bins).fill(1);
@@ -151,11 +177,11 @@ export function isolateVoice(
     analyse(index);
     const start = index * hop - frame / 2;
     const isVoice = voiced[index] === 1;
-    const alpha = isVoice ? 2.2 : 4.5;
+    const alpha = isVoice ? 1.9 : 3.5;
     for (let k = 0; k < bins; k++) {
       const value = Math.max(power[k], 1e-20);
       let gain = Math.sqrt(Math.max(0, (value - alpha * noise[k]) / value));
-      gain = clamp(gain, isVoice ? 0.03 : 0.0008, 1);
+      gain = clamp(gain, isVoice ? .19 : .06, 1);
       // Abre rápido (no se come el ataque) y cierra despacio (sin "ruido musical").
       smooth[k] = gain > smooth[k] ? smooth[k] + 0.65 * (gain - smooth[k]) : smooth[k] + 0.18 * (gain - smooth[k]);
     }
@@ -164,7 +190,8 @@ export function isolateVoice(
       const highpass = hz <= 0 ? 0 : 1 / Math.sqrt(1 + (90 / hz) ** 4);
       gains[k] = ((smooth[Math.max(0, k - 1)] + 2 * smooth[k] + smooth[Math.min(bins - 1, k + 1)]) / 4) * highpass;
     }
-    gate += ((isVoice ? 1 : 0.0006) - gate) * (isVoice ? 0.55 : 0.08);
+    const target = isVoice ? 1 : breath[index] ? .22 : .09;
+    gate += (target - gate) * (1 - Math.exp(-hop / (rate * (target > gate ? .006 : .035))));
     for (let channel = 0; channel < channels; channel++) {
       for (let k = 0; k < frame; k++) {
         const gain = gains[Math.min(k, frame - k)] * gate;

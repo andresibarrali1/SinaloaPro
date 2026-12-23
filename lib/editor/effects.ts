@@ -7,11 +7,13 @@
 // y se puede comprobar píxel a píxel; el desenfoque y el centelleo usan `ctx.filter`, que es mucho más rápido
 // y existe tanto en los navegadores como en el lienzo de las pruebas (se comprueba en tiempo de ejecución).
 import type { VideoEffect, VideoEffectKind } from './project';
+import { correctColor, neutralCorrection } from './color-correction';
 
 export type CanvasFactory = (width: number, height: number) => HTMLCanvasElement;
 
-export const EFFECT_KINDS: VideoEffectKind[] = ['tracking','blur', 'blackAndWhite', 'sepia', 'invert', 'chromaKey', 'pixelate', 'mirror', 'border', 'vignette', 'glow', 'chromaticAberration', 'filmGrain', 'posterize', 'tealOrange', 'bleachBypass', 'vhs', 'lightLeak', 'halation'];
+export const EFFECT_KINDS: VideoEffectKind[] = ['colorCorrection','tracking','blur', 'blackAndWhite', 'sepia', 'invert', 'chromaKey', 'pixelate', 'mirror', 'border', 'vignette', 'glow', 'chromaticAberration', 'filmGrain', 'posterize', 'tealOrange', 'bleachBypass', 'vhs', 'lightLeak', 'halation'];
 export const EFFECT_LABEL: Record<VideoEffectKind, string> = {
+  colorCorrection: 'Corrección de color',
  tracking:'Seguimiento',
   blur: 'Desenfoque gaussiano', blackAndWhite: 'Blanco y negro', sepia: 'Sepia', invert: 'Invertir',
   chromaKey: 'Clave cromática', pixelate: 'Pixelar', mirror: 'Espejo', border: 'Borde', vignette: 'Viñeta', glow: 'Centelleo',
@@ -19,6 +21,7 @@ export const EFFECT_LABEL: Record<VideoEffectKind, string> = {
   tealOrange: 'Teal & naranja', bleachBypass: 'Bleach bypass', vhs: 'VHS', lightLeak: 'Fuga de luz', halation: 'Halación',
 };
 export const EFFECT_DESCRIPTION: Record<VideoEffectKind, string> = {
+  colorCorrection: 'Ajusta la luz y el balance de blancos. Haz doble clic en un deslizador para volver a cero.',
  tracking:'Sigue una persona u objeto con un recuadro. Análisis CSRT local en la aplicación de escritorio.',
   blur: 'Radio del desenfoque, en píxeles del proyecto.',
   blackAndWhite: 'Cantidad de fusión: 1 deja la imagen en gris y 0,5 la mezcla a medias.',
@@ -41,6 +44,7 @@ export const EFFECT_DESCRIPTION: Record<VideoEffectKind, string> = {
 };
 // Qué parámetros usa cada efecto, para que la interfaz muestre solo los que sirven.
 export const EFFECT_PARAMS: Record<VideoEffectKind, ('amount' | 'size' | 'color' | 'softness' | 'horizontal' | 'vertical')[]> = {
+  colorCorrection: ['amount'],
   tracking:['size','color'], blur: ['amount'], blackAndWhite: ['amount'], sepia: ['amount'], invert: ['amount'],
   chromaKey: ['color', 'amount', 'softness'], pixelate: ['size'], mirror: ['horizontal', 'vertical'],
   border: ['size', 'color'], vignette: ['amount', 'color'], glow: ['size', 'amount'],
@@ -57,6 +61,7 @@ const clamp255 = (value: number) => Math.max(0, Math.min(255, Math.round(value))
 export function defaultEffect(kind: VideoEffectKind, id: string): VideoEffect {
   const base: VideoEffect = { id, kind, enabled: true, amount: 1, size: 8, color: '#000000', softness: .2, horizontal: true, vertical: false };
   switch (kind) {
+    case 'colorCorrection': return {...base, correction: {...neutralCorrection}};
     case 'tracking': return {...base,color:'#00ff70',size:4,softness:0};
     case 'blur': return { ...base, amount: 6 };
     case 'blackAndWhite': return { ...base, amount: 1 };
@@ -283,6 +288,10 @@ export function applyEffects(layer: HTMLCanvasElement, effects: VideoEffect[], o
   for (const effect of activeEffects(effects)) {
     options.beforeEffect?.(effect, layer);
     switch (effect.kind) {
+      case 'colorCorrection': {
+        correctColor(ctx, effect.correction ?? neutralCorrection, clamp01(effect.amount));
+        break;
+      }
       case 'blackAndWhite': {
         const amount = clamp01(effect.amount);
         pixelPass(layer, ctx, (r, g, b, a) => {

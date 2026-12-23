@@ -4,6 +4,8 @@ import {useRecordingIndicator} from './recording-indicator';
 // Grabadora de pantalla de Sinaloa Pro: comparte una ventana o la pantalla completa, mezcla el micrófono con el sonido
 // del escritorio (cada uno con su volumen y su silencio) y deja guardar el vídeo o añadirlo a la línea de tiempo en la
 // posición de la aguja. La captura es local: nada sale de este equipo salvo que el usuario lo pida.
+import {connectScreenMicFilters,requestScreenMic} from '@/lib/editor/screen-microphone';
+import {MicrophoneTest} from './microphone-test';
 import {RecorderDock} from './recorder-dock';
 import {Minus} from 'lucide-react';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -13,7 +15,7 @@ import {download} from '@/lib/editor/storage';
 import {microphoneError} from '@/lib/editor/voice-recording';
 import {
  SCREEN_AUDIO_BITS,SCREEN_FPS,SCREEN_RESOLUTIONS,SCREEN_RESOLUTION_LABEL,
- clampVolume,micGateSettings,mixGain,pickScreenMime,screenCaptureError,screenExtension,screenFileType,screenQualityLabel,
+ clampVolume,mixGain,pickScreenMime,screenCaptureError,screenExtension,screenFileType,screenQualityLabel,
  screenRecordingName,screenVideoBitrate,screenVideoConstraints,type MicFilters,type ScreenFps,type ScreenResolution,type ScreenSurface,
 } from '@/lib/editor/screen-recording';
 import {
@@ -82,7 +84,8 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
  const alive=useRef(true),closing=useRef(false),chunks=useRef<Blob[]>([]);
  const display=useRef<MediaStream|null>(null),mic=useRef<MediaStream|null>(null);
  const context=useRef<AudioContext|null>(null),destination=useRef<MediaStreamAudioDestinationNode|null>(null);
- const micNodes=useRef<AudioNode[]>([]),micDenoise=useRef<AudioWorkletNode|null>(null),micGate=useRef<AudioWorkletNode|null>(null),micGain=useRef<GainNode|null>(null),micAnalyser=useRef<AnalyserNode|null>(null);
+ const micRevision=useRef(0);
+ const micNodes=useRef<AudioNode[]>([]),micDenoise=useRef<AudioWorkletNode|null>(null),micGain=useRef<GainNode|null>(null),micAnalyser=useRef<AnalyserNode|null>(null);
  const desktopSource=useRef<MediaStreamAudioSourceNode|null>(null),desktopGain=useRef<GainNode|null>(null),desktopAnalyser=useRef<AnalyserNode|null>(null);
  const recorder=useRef<MediaRecorder|null>(null),clockTimer=useRef<(()=>void)|null>(null),meterTimer=useRef<ReturnType<typeof setInterval>|null>(null);
  const live=useRef<HTMLVideoElement|null>(null),urlRef=useRef(''),elapsedRef=useRef(0),tickRef=useRef<(seconds:number)=>void>(()=>{});
@@ -128,57 +131,27 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
 
  /** Desconecta la cadena del micrófono (puerta, EQ, compresor, medidor y ganancia), sin parar su pista. */
  function disconnectMic(){
+  micRevision.current++;
   for(const node of micNodes.current)node.disconnect();
-  micNodes.current=[];micDenoise.current=null;micGate.current=null;micGain.current=null;micAnalyser.current=null;
+  micNodes.current=[];micDenoise.current=null;micGain.current=null;micAnalyser.current=null;
  }
 
  /**
-  * Cadena del micrófono: aislador de voz (AudioWorklet, «Solo mi voz») → compuerta fina de respiraciones → claridad
+  * Cadena del micrófono: reducción conjunta de ruido y respiraciones → claridad
   * (paso alto, presencia y paso bajo) → voz uniforme (compresor) → medidor → volumen. Los filtros se aplican en vivo
   * y solo a la voz; el audio del escritorio no pasa por ellos.
   */
  async function connectMicChain(input:MediaStream,audio:AudioContext,out:MediaStreamAudioDestinationNode,settings:MicFilters){
-  const nodes:AudioNode[]=[];
+  const revision=micRevision.current;
   const source=audio.createMediaStreamSource(input);
-  nodes.push(source);
-  let tail:AudioNode=source;
-  if(settings.noise){
-   if(!audio.audioWorklet){setMicNote('Este navegador no permite aislar la voz en vivo; la toma se graba sin filtros.');}
-   else{
-    try{
-     await audio.audioWorklet.addModule('/worklets/mic-denoise.js');
-     if(!alive.current||context.current!==audio){source.disconnect();return;}
-     const node=new AudioWorkletNode(audio,'mic-denoise',{channelCount:1,channelCountMode:'explicit'});
-     node.parameters.get('threshold')!.value=settings.threshold;
-     tail.connect(node);tail=node;nodes.push(node);micDenoise.current=node;
-    }catch{setMicNote('No se pudo cargar el aislador de voz en vivo; la toma se graba sin ese filtro.');}
-   }
+  const {tail,nodes,denoise}=await connectScreenMicFilters(source,settings,()=>{
+   if(alive.current&&revision===micRevision.current)setMicNote('No se pudo cargar el aislador de voz en vivo. La toma se graba sin ese filtro.');
+  });
+  if(!alive.current||context.current!==audio||revision!==micRevision.current){
+   for(const node of nodes)node.disconnect();
+   return;
   }
-  const gate=micGateSettings(settings);
-  if(gate){
-   if(!audio.audioWorklet){setMicNote('Este navegador no permite filtrar el micrófono en vivo; la toma se graba sin filtros.');}
-   else{
-    try{
-     await audio.audioWorklet.addModule('/worklets/mic-gate.js');
-     if(!alive.current||context.current!==audio){source.disconnect();return;}
-     const node=new AudioWorkletNode(audio,'mic-gate',{channelCount:1,channelCountMode:'explicit'});
-     node.parameters.get('threshold')!.value=gate.threshold;
-     node.parameters.get('release')!.value=gate.release;
-     tail.connect(node);tail=node;nodes.push(node);micGate.current=node;
-    }catch{setMicNote('No se pudo cargar la puerta de ruido del micrófono; la toma se graba sin ese filtro.');}
-   }
-  }
-  if(settings.clarity){
-   const high=audio.createBiquadFilter();high.type='highpass';high.frequency.value=85;high.Q.value=.707;
-   const presence=audio.createBiquadFilter();presence.type='peaking';presence.frequency.value=3000;presence.Q.value=1;presence.gain.value=3;
-   const low=audio.createBiquadFilter();low.type='lowpass';low.frequency.value=12000;low.Q.value=.707;
-   tail.connect(high);high.connect(presence);presence.connect(low);tail=low;nodes.push(high,presence,low);
-  }
-  if(settings.even){
-   const compressor=audio.createDynamicsCompressor();
-   compressor.threshold.value=-24;compressor.knee.value=12;compressor.ratio.value=3;compressor.attack.value=.008;compressor.release.value=.18;
-   tail.connect(compressor);tail=compressor;nodes.push(compressor);
-  }
+  micDenoise.current=denoise;
   const analyser=audio.createAnalyser(),gain=audio.createGain();
   analyser.fftSize=1024;gain.gain.value=mixGain(settingsRef.current.micVolume,settingsRef.current.micMuted);
   tail.connect(analyser);analyser.connect(gain);gain.connect(out);
@@ -203,11 +176,6 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
  function changeThreshold(value:number){
   const next={...filters,threshold:value};
   updateSettings({filters:next});
-  const gate=micGateSettings(next);
-  if(gate&&micGate.current){
-   micGate.current.parameters.get('threshold')!.value=gate.threshold;
-   micGate.current.parameters.get('release')!.value=gate.release;
-  }
   if(micDenoise.current)micDenoise.current.parameters.get('threshold')!.value=next.threshold;
  }
 
@@ -254,7 +222,7 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
   const audio=context.current,out=destination.current;
   if(!audio||!out||id==='none'||!navigator.mediaDevices?.getUserMedia)return;
   try{
-   const input=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+   const input=await requestScreenMic(id);
    if(!alive.current||context.current!==audio||destination.current!==out){input.getTracks().forEach(track=>track.stop());return;}
    mic.current=input;
    await connectMicChain(input,audio,out,filters);
@@ -516,14 +484,16 @@ export function ScreenRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void
    <section className="screen-audio">
     <h3>Audio de la grabación</h3>
     <p className="screen-audio-note">Los volúmenes y los silencios solo afectan a lo que se graba; el sonido de tu equipo no cambia.</p>
-    <label className={`screen-isolate ${filters.noise?'is-on':''}`}><input type="checkbox" checked={filters.noise} disabled={active||working} onChange={event=>toggleFilter('noise',event.target.checked)}/><span><strong>Solo mi voz — eliminar todo el ruido de fondo</strong><small>Aísla tu voz en vivo: ventilador, aire, teclado y ruido constante quedan fuera, y en las pausas no se oye nada. La música o las voces de fondo se reducen mucho. Actúa solo sobre el micrófono; si el escritorio suena, bájalo o siléncialo abajo.</small></span></label>
+    <label className={`screen-isolate ${filters.noise?'is-on':''}`}><input type="checkbox" checked={filters.noise} disabled={active||working} onChange={event=>toggleFilter('noise',event.target.checked)}/><span><strong>Solo mi voz — reducir ruido de fondo</strong><small>Reduce el ruido del micrófono en vivo y protege las palabras suaves. Baja el umbral si hablas bajo. El audio del escritorio se mezcla por separado.</small></span></label>
     {filters.noise&&<label className="screen-threshold">Umbral de voz: {filters.threshold} dB<input aria-label="Umbral de voz del micrófono" type="range" min={-60} max={-25} step={1} value={filters.threshold} disabled={active||working} onChange={event=>changeThreshold(Number(event.target.value))}/></label>}
     <label>Micrófono<select value={device} disabled={active||working} onChange={event=>changeMicrophone(event.target.value)}><option value="">Predeterminado del sistema</option><option value="none">Sin micrófono</option>{devices.filter(item=>item.deviceId&&item.deviceId!=='default').map((item,index)=><option key={item.deviceId} value={item.deviceId}>{item.label||`Micrófono ${index+1}`}</option>)}</select></label>
+    {!minimized&&!discard&&(phase==='idle'||phase==='ready')&&device!=='none'&&
+     <MicrophoneTest key={device} device={device} filters={filters} getStream={()=>mic.current} muted={micMuted||micVolume===0}/>}
     {muteRow('mic')}
     {micNote&&<p className="screen-mic-note" role="status">{micNote}</p>}
     <button type="button" className="screen-filters-toggle" aria-expanded={filtersOpen} disabled={working} onClick={()=>setFiltersOpen(value=>!value)}><SlidersHorizontal size={14}/> Filtros de micrófono <span className="screen-filter-count">{activeFilters}</span></button>
     {filtersOpen&&<div className="screen-filters">
-     {filterRow('breaths','Quitar respiraciones','Cierra la compuerta entre frases para cortar el aire.')}
+     {filterRow('breaths','Quitar respiraciones','Atenúa el aire sostenido entre frases y conserva las consonantes breves.')}
      {filterRow('clarity','Claridad de voz','Quita retumbe y realza la voz.')}
      {filterRow('even','Voz uniforme','Suaviza las diferencias de volumen.')}
      <p className="screen-audio-note">Los filtros se aplican en vivo solo al micrófono; el audio del escritorio no pasa por ellos.</p>

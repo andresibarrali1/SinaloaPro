@@ -9,6 +9,48 @@ const rms = (data: Float32Array, from: number, to: number) => {
 };
 const db = (ratio: number) => 20 * Math.log10(Math.max(1e-12, ratio));
 
+test('una narración continua y suave no se aprende como ruido',()=>{
+  for(const rate of [16000,48000]){
+    const input=Float32Array.from({length:rate*2},(_,i)=>{
+      const phase=2*Math.PI*185*i/rate;
+      return .002*(Math.sin(phase)+.35*Math.sin(phase*2));
+    });
+    const out=isolateVoice([input],rate).channels[0];
+    for(const start of [0,.8,1.8]){
+      const a=Math.round(start*rate),b=a+Math.round(.2*rate);
+      assert.ok(rms(out,a,b)>.80*rms(input,a,b),'conserva principio, centro y final');
+    }
+  }
+});
+
+test('protege palabras débiles y consonantes breves pero reduce el aire sostenido entre frases',()=>{
+  const rate=48000;
+  let seed=23;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**31)-1;
+  const input=Float32Array.from({length:rate*4},(_,i)=>{
+    const t=i/rate,phase=2*Math.PI*210*t;
+    const gain=(t>.3&&t<1)||(t>3&&t<3.7) ? .16 : t>1.5&&t<1.8 ? .004 : 0;
+    const air=(t>2.2&&t<2.6)||(t>2.93&&t<3) ? .018 : 0;
+    return random()*(.004+air)+gain*(Math.sin(phase)+.4*Math.sin(2*phase));
+  });
+  const output=isolateVoice([input],rate).channels[0];
+  const ratio=(a:number,b:number)=>rms(output,Math.round(rate*a),Math.round(rate*b))/rms(input,Math.round(rate*a),Math.round(rate*b));
+  assert.ok(ratio(1.55,1.75)>.6,'la palabra débil sobrevive al ruido');
+  assert.ok(ratio(2.3,2.5)<.32,'la respiración baja al menos 10 dB');
+  assert.ok(ratio(2.95,2.99)>.65,'se conserva la consonante anterior a la vocal');
+});
+
+test('un zumbido tonal persistente se reduce en las pausas',()=>{
+  const rate=48000;
+  const input=Float32Array.from({length:rate*3},(_,i)=>{
+    const t=i/rate;
+    return .012*Math.sin(2*Math.PI*120*t)+(t>1&&t<2 ? .2*Math.sin(2*Math.PI*230*t) : 0);
+  });
+  const output=isolateVoice([input],rate).channels[0];
+  assert.ok(rms(output,rate*.3,rate*.8)<.001);
+  assert.ok(rms(output,rate*1.2,rate*1.8)>.1);
+});
+
 /** Voz sintética: armónicos con vibrato y sílabas, sobre un fondo de ruido estacionario. */
 function scene(rate = 48000, seconds = 4) {
   let seed = 7;

@@ -1,4 +1,60 @@
 import {test,expect} from '@playwright/test';
+test('prueba del Estudio de voz compara la misma muestra con el umbral elegido',async({page})=>{
+ await page.goto('/?bienvenida=no');
+ await page.evaluate(()=>{
+  const state=(window as any).voiceTest={tracks:[] as MediaStreamTrack[],thresholds:[] as number[],plays:0};
+  navigator.mediaDevices.getUserMedia=async()=>{
+   const ctx=new AudioContext();
+   const out=ctx.createMediaStreamDestination(),tone=ctx.createOscillator(),gain=ctx.createGain();
+   gain.gain.value=.02;
+   (window as any).testGain=gain.gain;
+   tone.connect(gain).connect(out);
+   tone.start();
+   state.tracks.push(...out.stream.getTracks());
+   return out.stream;
+  };
+  const send=Worker.prototype.postMessage;
+  Worker.prototype.postMessage=function(message,options?:any){
+   if(message?.thresholdDb!==undefined)state.thresholds.push(message.thresholdDb);
+   return send.call(this,message,options);
+  };
+  const start=AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start=function(...args){
+   if(this.context instanceof AudioContext)state.plays++;
+   return start.apply(this,args);
+  };
+ });
+ await page.getByRole('button',{name:'Grabar voz',exact:true}).click();
+ const dialog=page.getByRole('dialog').filter({hasText:'Estudio de voz'});
+ const panel=dialog.getByRole('group',{name:'Prueba de micrófono'});
+ await panel.getByText('Probar micrófono').click();
+ await panel.getByText('Detener prueba').waitFor();
+ const meter=panel.getByRole('meter',{name:'Nivel de entrada del micrófono'});
+ await expect(meter).toHaveAttribute('aria-valuenow','-34');
+ await page.evaluate(()=>{(window as any).testGain.value=.9;});
+ await expect(meter).toHaveAttribute('aria-valuenow','-1');
+ await expect(panel.getByText('Nivel muy alto')).toBeVisible();
+ await page.evaluate(()=>{(window as any).testGain.value=0;});
+ await expect(meter).toHaveAttribute('aria-valuenow','-60');
+ await expect(panel.getByText('Sin señal')).toBeVisible();
+ await panel.getByText('Detener prueba').click();
+ await expect(meter).toHaveCount(0);
+ await panel.getByText('Sin «Solo mi voz»').click();
+ const plays=()=>page.evaluate(()=>(window as any).voiceTest.plays);
+ await expect.poll(plays).toBe(1);
+ expect(await page.evaluate(()=>(window as any).voiceTest.thresholds)).toEqual([]);
+ await dialog.getByLabel('Umbral de voz',{exact:true}).press('Home');
+ await panel.getByText('Con «Solo mi voz»').click();
+ await expect.poll(plays,{timeout:15000}).toBe(2);
+ expect(await page.evaluate(()=>(window as any).voiceTest.thresholds)).toEqual([-60]);
+ await expect(dialog.getByRole('checkbox',{name:/Solo mi voz/})).toBeChecked();
+ await expect(page.locator('.timeline-event')).toHaveCount(0);
+ await panel.getByText('Repetir').click();
+ await panel.getByText('Detener prueba').waitFor();
+ await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await expect(dialog).not.toBeVisible();
+ expect(await page.evaluate(()=>(window as any).voiceTest.tracks.map((t:MediaStreamTrack)=>t.readyState))).toEqual(['ended','ended']);
+});
 test('records, cleans, persists and exports voice; microphone stops after recording',async({page})=>{
  await page.addInitScript(()=>{const original=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);(window as any).micTracks=[];navigator.mediaDevices.getUserMedia=async options=>{const stream=await original(options);(window as any).micTracks.push(...stream.getTracks());return stream;};});
  await page.goto('/?bienvenida=no');await page.getByRole('button',{name:'Grabar voz',exact:true}).click();

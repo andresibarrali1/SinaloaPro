@@ -4,7 +4,7 @@
 // guardados en este equipo y los accesos para crear uno nuevo o abrir un archivo. Se puede cerrar con Escape, con la X
 // o con «Ir al editor».
 import {restoreWorkspaceWindow} from './workspace-windows';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, Clock, Film, FolderOpen, Plus, Trash2, X } from 'lucide-react';
 import type { Project } from '@/lib/editor/project';
 import {
@@ -100,11 +100,34 @@ export function ProjectHub({ current, currentId, onClose, onNew, onOpenProject, 
   const [problem, setProblem] = useState('');
   const [dragging, setDragging] = useState(false);
 
+  const revision = useRef(0);
+  const checking = useRef(false);
   const refresh = useCallback(async () => {
-    setSaved(await listSavedProjects());
+    const request = ++revision.current;
+    checking.current = true;
+    try {
+      const rows = await listSavedProjects();
+      if (request === revision.current) setSaved(rows);
+    } finally {
+      if (request === revision.current) checking.current = false;
+    }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    const check = () => {
+      if (!document.hidden && !checking.current) void refresh();
+    };
+    void refresh();
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    const timer = window.setInterval(check, 4000);
+    return () => {
+      revision.current++;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [refresh]);
 
   // Escape cierra la ventana. Se escucha en captura para que el editor no se quede con la tecla.
   useEffect(() => {

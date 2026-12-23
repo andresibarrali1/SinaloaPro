@@ -13,7 +13,7 @@ export const pcmSampleValue = (channel: PcmChannel, index: number): number => {
   const raw = channel[index] ?? 0;
   return channel instanceof Int16Array ? raw / PCM_INT16_SCALE : raw;
 };
-export type RuntimeMedia = { file: File; input?: Input; canvas?: ColorManagedCanvasSink; image?: ImageBitmap; pcm?: PCM; firstVideo: number; pcmPlan?: PcmPlan };
+export type RuntimeMedia = { file: File; input?: Input; canvas?: ColorManagedCanvasSink; image?: ImageBitmap; pcm?: PCM; firstVideo: number; pcmPlan?: PcmPlan; preserveAudioRate?:boolean };
 type AudioTrack = NonNullable<Awaited<ReturnType<Input['getPrimaryAudioTrack']>>>;
 /** `withAudio:false` abre el archivo sin decodificar su audio: los picos viajan en el proyecto y el audio se decodifica
  * cuando de verdad hace falta (al reproducir, exportar o transcribir). Sirve para abrir proyectos largos sin agotar la
@@ -49,6 +49,7 @@ export class MediaLibrary {
     this.pinned.clear();
     this.present.clear();
     this.decoding.clear();
+    this.queue = Promise.resolve();
   }
 
   /** Declara qué medios están en la línea de tiempo (`pinned`) y cuáles siguen en el proyecto (`present`). */
@@ -86,6 +87,38 @@ export class MediaLibrary {
       if (runtime.pcm && !this.pinned.has(id)) freed += this.releasePcm(id);
     }
     return freed;
+  }
+
+  /** Reabre la copia local sin calcular de nuevo duración, miniaturas ni picos.
+   * El proyecto ya los contiene. El primer fotograma lo pide la vista previa cuando se necesita. */
+  async restore(file:File, media:Media, current:()=>boolean) {
+    if (!file.size) throw new Error('Archivo vacío');
+    if (media.kind==='image') {
+      const image=await createImageBitmap(file);
+      if (!current()) {image.close();return;}
+      this.replace(media.id,{file,image,firstVideo:0});
+      return;
+    }
+    const input=new Input({formats:ALL_FORMATS,source:new BlobSource(file)});
+    try {
+      if (!await input.canRead()) throw new Error('Contenedor desconocido');
+      const runtime:RuntimeMedia={file,input,firstVideo:0,preserveAudioRate:media.preserveAudioRate};
+      if (media.kind==='video') {
+        const track=await input.getPrimaryVideoTrack();
+        if (!track||!await track.canDecode()) throw new Error('Video no compatible');
+        runtime.canvas=new ColorManagedCanvasSink(track);
+        runtime.firstVideo=await track.getFirstTimestamp();
+      }
+      if (media.hasAudio) {
+        const audio=await input.getPrimaryAudioTrack();
+        if (!audio||!await audio.canDecode()) throw new Error('Audio no compatible');
+      }
+      if (current()) this.replace(media.id,runtime);
+      else input.dispose();
+    } catch(error) {
+      input.dispose();
+      throw error;
+    }
   }
 
   async import(file: File, id = uid(), preserveAudioRate = false, options?: ImportOptions): Promise<Media> {
@@ -129,7 +162,7 @@ export class MediaLibrary {
       meta.mime = await input.getMimeType();
       meta.duration = ticks(await input.computeDuration());
       if (!Number.isFinite(meta.duration) || meta.duration <= 0) throw new Error('Duración inválida');
-      const runtime: RuntimeMedia = { file, input, firstVideo: 0 };
+      const runtime: RuntimeMedia = { file, input, firstVideo: 0, preserveAudioRate };
       if (video) {
         if (!await video.canDecode()) throw new Error(`El navegador no puede decodificar el video (${await video.getCodec()})`);
         runtime.canvas = new ColorManagedCanvasSink(video);
@@ -189,17 +222,21 @@ export class MediaLibrary {
     const job = this.enqueue(async () => {
       try {
         const input = runtime.input;
-        if (!input) return false;
+        if (!input || this.items.get(id)!==runtime) return false;
         const audio = await input.getPrimaryAudioTrack();
         if (!audio || !await audio.canDecode()) return false;
-        const { pcm } = await this.decodePcm(audio, await input.computeDuration(), false, runtime.file.name, runtime.pcmPlan, id);
+        const duration=await input.computeDuration();
+        if(this.items.get(id)!==runtime)return false;
+        const { pcm,plan } = await this.decodePcm(audio, duration, !!runtime.preserveAudioRate, runtime.file.name, runtime.pcmPlan, id);
+        if(this.items.get(id)!==runtime)return false;
+        runtime.pcmPlan = plan;
         runtime.pcm = pcm;
         this.pcmBytes += pcmSize(pcm);
         return true;
       } catch {
         return false;
       }
-    }).finally(() => this.decoding.delete(id));
+    }).finally(() => {if(this.decoding.get(id)===job)this.decoding.delete(id);});
     this.decoding.set(id, job);
     return job;
   }
@@ -219,6 +256,7 @@ export class MediaLibrary {
   }
 
   replace(id: string, value: RuntimeMedia) {
+    this.decoding.delete(id);
     const old = this.items.get(id);
     if (old) {
       old.input?.dispose();
@@ -407,6 +445,23 @@ export async function decodePcmAudio(
       }
       return buffer.getChannelData(Math.min(ch, buffer.numberOfChannels - 1));
     });
+    // Sin reducción no hay que promediar ni vaciar un acumulador por muestra.
+    // Mantener la última agrupada por si el siguiente bloque solapa su marca de tiempo.
+    if(step===1&&base>bucket&&base>=0&&base+buffer.length<=length&&buffer.length){
+      volcar();
+      const last=buffer.length-1;
+      for(let ch=0;ch<count;ch++){
+        const src=fuente[ch],dst=channels[ch];
+        for(let i=0;i<last;i++){
+          const value=src[i];
+          dst[base+i]=Math.round(Math.max(-1,Math.min(1,value))*PCM_INT16_SCALE);
+        }
+        acc[ch]=src[last];
+      }
+      bucket=base+last;
+      muestras=1;
+      continue;
+    }
     // Se limita la banda antes de promediar el grupo.
     const senal = decimator
       ? fuente.map((channel, ch) => {

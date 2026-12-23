@@ -1,0 +1,25 @@
+.voice-capture .mic-test, .screen-audio .mic-test {
+  display: grid; gap: 7px; padding: 10px; margin: 0 0 10px;
+  border: 1px solid #42556a; border-radius: 9px; background: #20262d;
+}
+.mic-test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
+.mic-test-row strong { margin-right: auto; font-size: 12px; color: #e3efff }
+.editor-dialog .mic-test button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 9px; font-size: 12px; border-radius: 6px;
+}
+.editor-dialog .mic-test button[aria-pressed] { flex: 1 1 120px }
+.editor-dialog .mic-test button[aria-pressed=true], .editor-dialog .mic-test > button {
+  background: #245786; border: 1px solid #528dc8; color: white;
+}
+.mic-test small { color: #c0cedd; font-size: 11px; line-height: 1.4 }
+.mic-test small[role=alert] { color: #ffb8b8 }
+.mic-test-level { color: #c0cedd; font-size: 12px; font-variant-numeric: tabular-nums }
+.mic-test-level > div:first-child { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 5px }
+.mic-test-level[data-hot=true] { color: #ff9c98 }
+.mic-test-bar { height: 10px; background: #10151a; border-radius: 3px; overflow: hidden }
+.mic-test-bar > div {
+  height: 100%;
+  background: linear-gradient(90deg,#348fec,#4cdaac 60%,#4cdaac 79%,#ffce62 80% 94%,#ff6464 95%);
+  mask-image: repeating-linear-gradient(90deg,black 0 calc(2.5% - 1px),transparent calc(2.5% - 1px) 2.5%);
+}

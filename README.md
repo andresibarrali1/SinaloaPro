@@ -122,6 +122,24 @@ Para consultar otras opciones, revisa la [referencia de la CLI](https://v2.tauri
 
 ## Capturas
 
+### Espacios de trabajo
+
+Arrastra los paneles para reorganizarlos o llévalos a otro monitor. En **Configuración → Espacios de trabajo** puedes guardar cada distribución con un nombre y recuperar la posición y el tamaño de las ventanas externas en este dispositivo.
+
+![Dos espacios guardados, uno para un monitor y otro con un panel externo y otro flotante](docs/capturas/espacios.png)
+
+### Corrección de color
+
+Selecciona un clip y abre **Efectos de video → Corrección de color**. Las tres ruedas permiten ajustar por separado las sombras, los tonos medios y las altas luces mientras ves el resultado en la vista previa.
+
+![Ruedas cromáticas y vista previa del proyecto Costa del Pacífico](docs/capturas/color.png)
+
+### Prueba de micrófono
+
+En **Grabar voz** y **Grabar pantalla**, pulsa **Probar micrófono** para ver el nivel de entrada en tiempo real. Al terminar la prueba, escucha la misma toma con y sin el filtro **Solo mi voz**.
+
+![Estudio de voz con el medidor de entrada activo y los controles del filtro Solo mi voz](docs/capturas/microfono.png)
+
 ### Clave cromática
 
 Mueve la ventana de efectos para acceder a la vista previa. Elige el color con el cuentagotas y ajusta la tolerancia y la suavidad del borde.

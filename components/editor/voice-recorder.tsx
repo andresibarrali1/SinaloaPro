@@ -1,6 +1,7 @@
 'use client';
 import {restoreWorkspaceWindow} from './workspace-windows';
 import {useRecordingIndicator} from './recording-indicator';
+import {MicrophoneTest} from './microphone-test';
 import {RecorderDock} from './recorder-dock';
 import {Minus} from 'lucide-react';
 import {useEffect,useRef,useState} from 'react';
@@ -30,18 +31,17 @@ export function VoiceRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void;
   const delay=setTimeout(()=>{
    if(cancelled)return;
    setProcessing(true);setResult(null);setError('');setCleanup(null);
-   void prepareVoiceRecording(raw,filters).then(async blob=>{
+   // El aislador necesita las sílabas suaves originales para estimar el ruido.
+   void prepareVoiceRecording(raw,{...filters,gate:false}).then(async blob=>{
     if(cancelled)return;
     if(!filters.gate){setResult(blob);return;}
-    // Segunda pasada, mucho más potente: aísla la voz y deja las pausas en silencio (worker de aislamiento).
-    // El resultado se guarda tal cual en la toma, así que ningún preset posterior se lleva por delante la limpieza.
     setCleanup(0);
     try{
      const cleaned=await isolateVoiceFile(new File([blob],'toma.wav',{type:'audio/wav'}),controller.signal,p=>{if(!cancelled)setCleanup(p);},filters.threshold);
      if(!cancelled)setResult(cleaned);
     }catch{
      if(cancelled||controller.signal.aborted)return;
-     setNote('No se pudo aislar la voz en esta toma; se queda la limpieza de pausas. Vuelve a grabarla si quieres el aislamiento fuerte.');
+     setNote('No se pudo aislar la voz. Se conserva la toma con los demás ajustes.');
      setResult(blob);
     }
    }).catch(e=>{if(!cancelled)setError(microphoneError(e));}).finally(()=>{if(!cancelled){setProcessing(false);setCleanup(null);}});
@@ -53,9 +53,9 @@ export function VoiceRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void;
   setError('');setNote('');setPhase('requesting');setRaw(null);setResult(null);setElapsed(0);
   try{
    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined')throw new Error('La grabación requiere una versión actual del navegador y HTTPS o localhost. En escritorio, actualiza Sinaloa Pro.');
-   const input=await navigator.mediaDevices.getUserMedia({audio:{deviceId:device?{exact:device}:undefined,channelCount:1,noiseSuppression:filters.gate,echoCancellation:filters.gate,autoGainControl:false},video:false});
+   const input=await navigator.mediaDevices.getUserMedia({audio:{deviceId:device?{exact:device}:undefined,channelCount:1,noiseSuppression:false,echoCancellation:false,autoGainControl:false},video:false});
    if(!alive.current){input.getTracks().forEach(track=>track.stop());return;}stream.current=input;
-   const settings=input.getAudioTracks()[0].getSettings();setNote(filters.gate?(settings.noiseSuppression?'Aislamiento activo: el sistema ya atenúa el fondo y al terminar se remata en este equipo.':'El sistema no confirmó su reducción de ruido; el aislamiento se aplicará al terminar la toma.'):'Sin aislamiento: la toma guarda todo lo que capte el micrófono.');
+   setNote('Al terminar puedes comparar la toma con y sin «Solo mi voz» antes de guardarla.');
    const inputs=await navigator.mediaDevices.enumerateDevices();if(!alive.current){stopDevices();return;}setDevices(inputs.filter(item=>item.kind==='audioinput'));
    const ctx=new AudioContext();context.current=ctx;await ctx.resume();if(!alive.current){stopDevices();return;}
    const meter=ctx.createAnalyser();meter.fftSize=1024;ctx.createMediaStreamSource(input).connect(meter);const values=new Float32Array(meter.fftSize);
@@ -95,13 +95,14 @@ export function VoiceRecorder({onClose,onInsert,restoreKey=0}:{onClose:()=>void;
  useRecordingIndicator(phase==='recording',paused,'voice',pauseRecording,resumeRecording,()=>{const take=recorder.current;if(take&&take.state!=='inactive')take.stop();});
  const active=phase==='recording',working=phase==='requesting'||phase==='decoding'||phase==='saving';
  const check=(key:keyof Omit<VoiceFilters,'threshold'>,label:string,description:string)=><label className="voice-filter"><input type="checkbox" checked={filters[key]} disabled={phase==='saving'} onChange={e=>setFilters(previous=>({...previous,[key]:e.target.checked}))}/><span><strong>{label}</strong><small>{description}</small></span></label>;
- return <><Dialog modal={false} open={!minimized} onOpenChange={open=>{if(!open&&!minimized&&!working)close();}}><DialogContent ref={restoreWorkspaceWindow} data-window="voice-recorder" className="editor-dialog voice-recorder" showCloseButton={!working} aria-describedby="voice-description"><DialogTitle><Mic size={20}/> Estudio de voz<button type="button" className="recorder-minimize" aria-label="Minimizar grabador" title="Minimizar grabador" onClick={()=>setMinimized(true)}><Minus size={18}/></button></DialogTitle><DialogDescription id="voice-description">Graba tu narración, aísla tu voz para que no se oiga nada de fondo y añádela en la posición de la aguja. Procesamiento local.</DialogDescription>
+ return <><Dialog modal={false} open={!minimized} onOpenChange={open=>{if(!open&&!minimized&&!working)close();}}><DialogContent ref={restoreWorkspaceWindow} data-window="voice-recorder" className="editor-dialog voice-recorder" showCloseButton={!working} aria-describedby="voice-description"><DialogTitle><Mic size={20}/> Estudio de voz<button type="button" className="recorder-minimize" aria-label="Minimizar grabador" title="Minimizar grabador" onClick={()=>setMinimized(true)}><Minus size={18}/></button></DialogTitle><DialogDescription id="voice-description">Graba tu narración, ajusta la limpieza y añádela en la posición de la aguja. Procesamiento local.</DialogDescription>
   <div className="voice-recorder-grid"><section className="voice-capture"><label>Nombre de la grabación<input value={name} maxLength={100} disabled={phase==='saving'} onChange={e=>setName(e.target.value)}/></label><label>Micrófono<select value={device} disabled={phase!=='idle'} onChange={e=>setDevice(e.target.value)}><option value="">Predeterminado del sistema</option>{devices.filter(d=>d.deviceId&&d.deviceId!=='default').map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||`Micrófono ${i+1}`}</option>)}</select></label>
-  <div className={`voice-meter-card ${active?'is-recording':''}`}><AudioLines size={32}/><output aria-label="Duración de la grabación">{Math.floor(elapsed/60).toString().padStart(2,'0')}:{Math.floor(elapsed%60).toString().padStart(2,'0')}</output><meter aria-label="Nivel del micrófono" min={0} max={1} value={level}/><small>{active?(paused?'En pausa · el tiempo no cuenta':level>.95?'Nivel muy alto: aléjate del micrófono.':'Grabando · sin límite de duración'):phase==='review'?(processing?'Procesando la toma…':'Toma lista para escuchar'):'Tu micrófono se activa al pulsar Grabar'}</small></div>
+  {phase==='idle' ? (!minimized&&<MicrophoneTest key={device} device={device} voiceFilters={filters}/>) :
+  <div className={`voice-meter-card ${active?'is-recording':''}`}><AudioLines size={32}/><output aria-label="Duración de la grabación">{Math.floor(elapsed/60).toString().padStart(2,'0')}:{Math.floor(elapsed%60).toString().padStart(2,'0')}</output><meter aria-label="Nivel del micrófono" min={0} max={1} value={level}/><small>{active?(paused?'En pausa · el tiempo no cuenta':level>.95?'Nivel muy alto: aléjate del micrófono.':'Grabando · sin límite de duración'):phase==='review'?(processing?'Procesando la toma…':'Toma lista para escuchar'):'Preparando audio…'}</small></div>}
   {phase==='idle'&&<button className="voice-primary" onClick={()=>void start()}><Mic size={16}/> Grabar voz</button>}{active&&<div className="voice-record-actions"><button type="button" className="voice-pause" onClick={paused?resumeRecording:pauseRecording}>{paused?<Play size={16}/>:<Pause size={16}/>} {paused?'Reanudar':'Pausar'}</button><button type="button" className="voice-stop" onClick={()=>recorder.current?.stop()}><Square size={16}/> Detener grabación</button></div>}{working&&<p role="status">{phase==='requesting'?'Esperando permiso del micrófono…':phase==='decoding'?'Preparando grabación…':'Añadiendo al proyecto…'}</p>}
   {note&&<p className="voice-note">{note}</p>}</section><section className="voice-cleanup"><h3>Filtros de voz</h3><p>Puedes ajustarlos después de grabar y escuchar el resultado antes de insertarlo.</p>
-  <label className="voice-filter voice-isolate"><input type="checkbox" checked={filters.gate} disabled={working||phase==='recording'} onChange={e=>setFilters(f=>({...f,gate:e.target.checked}))}/><span><strong>Solo mi voz — eliminar todo el ruido de fondo</strong><small>Aísla tu voz y silencia ventilador, aire, teclado y ruido constante; la música y las voces de fondo se atenúan mucho. En las pausas queda silencio de verdad. Se aplica al grabar y al terminar la toma.</small></span></label>
-  {filters.gate&&<label>Umbral de voz: {filters.threshold} dB<span className="voice-hint">Lo que suene por debajo de este nivel se considera fondo. Bájalo si hablas suave; súbelo si el fondo aún se cuela.</span><input aria-label="Umbral de voz" type="range" min={-60} max={-25} value={filters.threshold} disabled={phase==='saving'} onChange={e=>setFilters(f=>({...f,threshold:Number(e.target.value)}))}/></label>}
+  <label className="voice-filter voice-isolate"><input type="checkbox" checked={filters.gate} disabled={working||phase==='recording'} onChange={e=>setFilters(f=>({...f,gate:e.target.checked}))}/><span><strong>Solo mi voz — reducir ruido y respiraciones</strong><small>Al terminar la toma, atenúa el fondo y las respiraciones entre frases. Desmarca esta opción para escuchar la misma toma sin la limpieza.</small></span></label>
+  {filters.gate&&<label>Umbral de voz: {filters.threshold} dB<span className="voice-hint">Bájalo para conservar más sonidos suaves. Súbelo para reducir más el fondo en las pausas.</span><input aria-label="Umbral de voz" type="range" min={-60} max={-25} value={filters.threshold} disabled={phase==='saving'} onChange={e=>setFilters(f=>({...f,threshold:Number(e.target.value)}))}/></label>}
   {check('clarity','Claridad de voz','Reduce graves retumbantes y agudos excesivos.')}{check('compress','Voz uniforme','Suaviza diferencias entre palabras fuertes y suaves.')}{check('normalize','Ajustar volumen','Pico objetivo de −3 dB, con ganancia limitada para evitar amplificar ruido.')}
   {phase==='review'&&<div className="voice-listen"><strong>Escucha con los filtros aplicados</strong>{processing?<p role="status">{cleanup!==null?`Aislando tu voz… ${Math.round(cleanup*100)} %`:'Aplicando filtros…'}</p>:url&&<audio key={url} controls src={url}/>}</div>}</section></div>
   {error&&<p className="voice-error" role="alert">{error}</p>}

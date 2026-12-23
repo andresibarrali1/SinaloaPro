@@ -9,10 +9,10 @@ import { Volume2 } from 'lucide-react';
 import { formatDb, formatLufs } from '@/lib/editor/meter';
 import type { MeterStore } from '@/lib/editor/meter-store';
 
-export function Meters({ store, width }: { store: MeterStore; width: number }) {
+export function Meters({ store }: { store: MeterStore }) {
   const meter = useSyncExternalStore(store.subscribe, store.get, store.get);
   return (
-    <aside className="meters" style={{ width }} aria-label="Medidores de audio del maestro">
+    <aside className="meters" aria-label="Medidores de audio del maestro">
       <span>Master</span>
       <div className="meter-scale">
         {[0, 1].map(channel => (
